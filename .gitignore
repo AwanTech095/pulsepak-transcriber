@@ -1,0 +1,45 @@
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+
+# Frontend
+node_modules/
+dist/
+coverage/
+
+# Local audio, transcripts, databases, and generated files
+data/
+recordings/
+transcripts/
+uploads/
+outputs/
+*.wav
+*.mp3
+*.mp4
+*.m4a
+*.webm
+*.ogg
+*.flac
+*.aac
+*.mpeg
+*.mpga
+*.sqlite*
+*.db
+*.log
+
+# Machine-specific files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
