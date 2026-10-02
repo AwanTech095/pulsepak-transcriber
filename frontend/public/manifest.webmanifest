@@ -1,0 +1,8 @@
+{
+  "name": "PulsePak Doctor Workspace",
+  "short_name": "PulsePak",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f2f7fa",
+  "theme_color": "#103d55"
+}

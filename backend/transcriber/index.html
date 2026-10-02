@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PulsePak Transcriber</title>
+<style>
+:root{font:16px system-ui,sans-serif;color:#162e38;background:#f2f6f7}*{box-sizing:border-box}body{max-width:1140px;margin:auto;padding:32px 20px}header{margin-bottom:28px}h1{margin:6px 0;font-size:32px}h2{font-size:21px;margin-top:0}p{line-height:1.6}.eyebrow{color:#137765;font-size:13px;font-weight:700;letter-spacing:2px}.muted,small{color:#586c75}main{display:grid;grid-template-columns:350px 1fr;gap:22px}.card{background:white;border:1px solid #d9e4e7;border-radius:14px;padding:24px;margin-bottom:20px}label{display:block;margin:18px 0 7px;font-weight:600}input,select,textarea,button{font:inherit}input[type=file],select,textarea{width:100%;padding:11px;border:1px solid #bcced3;border-radius:7px}button,.link{display:inline-block;border:0;border-radius:7px;padding:11px 15px;cursor:pointer;background:#146e60;color:white;text-decoration:none}button:disabled{opacity:.5;cursor:default}.secondary{background:#e9f1f2;color:#234550}.danger{background:#fff0ed;color:#a53627}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:16px 0}#message{padding:12px;border-radius:8px;background:#e2efef;white-space:pre-wrap}#message:empty{display:none}.job{display:block;background:#f3f7f8;color:#203e49;text-align:left;width:100%;margin:8px 0;overflow-wrap:anywhere}.job.active{outline:2px solid #146e60}.badge{font-size:12px;text-transform:uppercase;color:#146e60;font-weight:700}textarea{min-height:220px;line-height:1.7}audio{width:100%;margin:12px 0}pre{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.7}ol{padding-left:22px;line-height:1.8}#detailName{overflow-wrap:anywhere}a{color:#146e60}input[type=checkbox]{margin-right:8px}.check{font-weight:400;font-size:14px}button:focus-visible,a:focus-visible{outline:3px solid #dc9d29;outline-offset:3px}@media(max-width:760px){main{grid-template-columns:1fr}body{padding:20px 12px}}
+</style></head><body>
+<header><div class="eyebrow">PULSEPAK / TRANSCRIPTION WORKSPACE</div><h1>From recording to transcript.</h1><p class="muted">Whisper on Colab, or GPT-4o transcription. Review and edit the result in one place.</p></header>
+<div id="message" role="status" aria-live="polite"></div>
+<main><aside><section class="card"><h2>New recording</h2><p class="muted">Public test recordings · up to 2 minutes / 25 MB</p>
+<form id="uploadForm"><label for="audioFile">Audio file</label><input id="audioFile" type="file" accept=".wav,.mp3,.mp4,.mpeg,.mpga,.m4a,.webm,.ogg,.flac" required>
+<label for="provider">Transcription option</label><select id="provider"><option value="manual_colab">Whisper — manual Colab</option id="openaiOption" value="openai" disabled>GPT-4o — checking setup…</option></select>
+<p id="providerHelp" class="muted">Download a job, process it in Colab, then import the result here.</p>
+<label for="language">Spoken language</label><select id="language"><option value="auto">Auto / mixed languages</option value="ur">Urdu</option value="pa">Punjabi</option value="en">English</option></select>
+<label id="paidLabel" class="check" hidden><input id="paidConsent" type="checkbox">Send this recording to OpenAI using my API account (paid usage).</label>
+<div class="row"><button id="submit" type="submit">Create Colab job</button></div></form>
+<small id="configuration"></small></section>
+<section class="card"><h2>Recordings</h2><div id="jobs">No recordings yet.</div></section></aside>
+<section class="card"><div id="empty"><h2>Your transcript starts here</h2><p>Choose a recording and a transcription option. Your saved jobs will appear on the left.</p><p class="muted">This workspace runs on your laptop. Colab processing starts when you run the notebook cell.</p></div>
+<div id="detail" hidden><div id="status" class="badge"></div><h2 id="detailName"></h2><p id="metadata" class="muted"></p><audio id="player" controls></audio><p id="jobError" role="alert"></p>
+<div id="manual" hidden><h3>Process this recording in Colab</h3><ol><li>Download the notebook and open it using <a href="https://colab.research.google.com/" target="_blank" rel="noreferrer">Colab → Upload notebook</a>.</li><li>Download this job ZIP. In the notebook, run setup, then upload the ZIP and run transcription.</li><li>Download the result JSON from Colab and import it below.</li></ol><div class="row"><button id="notebook" class="secondary">Download notebook</button><button id="bundle">Download job ZIP</button></div><label for="resultFile">Colab result JSON</label><input id="resultFile" type="file" accept=".json"><div class="row"><button id="import">Import result</button></div></div>
+<div id="completed" hidden><label for="transcript">Review and edit transcript</label><textarea id="transcript" dir="auto"></textarea><div class="row"><button id="save">Save edits</button><button id="downloadText" class="secondary">Download text</button><button id="downloadJson" class="secondary">Download original JSON</button></div><details><summary>Original model transcript</summary><pre id="raw" dir="auto"></pre></details></div>
+<div class="row"><button id="delete" class="danger">Delete local recording and result</button></div></div></section></main>
+<script>
+const token='__SESSION_TOKEN__';
+const $=id=>document.getElementById(id);
+let selected=null,current=null,audioURL=null,busy=false;
+function message(text){$('message').textContent=text;}
+async function api(path,options={}){
+ const response=await fetch('/api/'+path,{...options,headers:{...options.headers,'X-PulsePak-Token':token}});
+ if(!response.ok){let body;try{body=await response.json();}catch{body={};}throw Error(typeof body.detail==='string'?body.detail:'Request failed. Refresh the page and try again.');}
+ return response;
+}
+async function action(fn){try{await fn();}catch(error){message(error.message);}}
+function download(blob,name){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+async function downloadAPI(path,name){download(await (await api(path)).blob(),name);}
+function providerChanged(){const paid=$('provider').value==='openai';$('paidLabel').hidden=!paid;$('paidConsent').checked=false;$('submit').textContent=paid?'Transcribe with GPT-4o':'Create Colab job';$('providerHelp').textContent=paid?'Our backend sends the recording to gpt-4o-transcribe. Processing starts after submission.':'Download a job, process it in Colab, then import the result here.';}
+$('provider').onchange=providerChanged;
+async function refresh(){const jobs=await (await api('jobs')).json();$('jobs').replaceChildren();if(!jobs.length)$('jobs').textContent='No recordings yet.';for(const job of jobs){const b=document.createElement('button');b.className='job'+(job.id===selected?' active':'');b.textContent=job.filename+' · '+job.status.replaceAll('_',' ');b.onclick=()=>action(()=>select(job.id));$('jobs').append(b);}return jobs;}
+async function select(id,loadAudio=true){
+ const job=await (await api('jobs/'+id)).json();selected=id;current=job;
+ $('empty').hidden=true;$('detail').hidden=false;$('detailName').textContent=job.filename;$('status').textContent=job.status.replaceAll('_',' ');$('metadata').textContent=job.audio_seconds.toFixed(1)+' seconds · '+(job.provider==='manual_colab'?'Whisper large-v3-turbo':'gpt-4o-transcribe');$('jobError').textContent=job.error||'';
+ $('manual').hidden=job.status!=='awaiting_colab';$('completed').hidden=job.status!=='completed';$('delete').disabled=['queued','processing'].includes(job.status);$('resultFile').value='';
+ if(job.result){$('transcript').value=job.corrected_text??job.result.text;$('raw').textContent=job.result.text;}
+ if(loadAudio){const blob=await (await api('jobs/'+id+'/audio')).blob();if(audioURL)URL.revokeObjectURL(audioURL);audioURL=URL.createObjectURL(blob);$('player').src=audioURL;}
+ await refresh();
+}
+$('uploadForm').onsubmit=event=>{event.preventDefault();action(async()=>{
+ if(busy)return;const file=$('audioFile').files[0];if(!file)throw Error('Choose a recording.');if(file.size>25000000)throw Error('Choose a recording smaller than 25 MB.');
+ if($('provider').value==='openai'&&!$('paidConsent').checked)throw Error('Confirm paid OpenAI processing before submitting.');
+ busy=true;$('submit').disabled=true;message('Uploading and checking the recording…');
+ try{const query=new URLSearchParams({filename:file.name,provider_name:$('provider').value,language:$('language').value});const job=await (await api('jobs?'+query,{method:'POST',body:file,headers:{'Content-Type':'application/octet-stream'}})).json();await select(job.id);message(job.provider==='manual_colab'?'Job ready. Follow the Colab steps on the right.':'Submitted to OpenAI. You can wait here for the result.');}
+ finally{busy=false;$('submit').disabled=false;}
+ });};
+$('notebook').onclick=()=>action(()=>downloadAPI('notebook','pulsepak_manual_colab.ipynb'));
+$('bundle').onclick=()=>action(()=>downloadAPI('jobs/'+selected+'/bundle',selected+'.zip'));
+$('import').onclick=()=>action(async()=>{const file=$('resultFile').files[0];if(!file)throw Error('Select the Colab result JSON first.');await api('jobs/'+selected+'/result',{method:'POST',body:file});await select(selected,false);message('Transcript imported. You can now review and edit it.');});
+$('save').onclick=()=>action(async()=>{await api('jobs/'+selected+'/correction',{method:'PUT',body:$('transcript').value});message('Edits saved. The original transcript is preserved.');});
+$('downloadText').onclick=()=>download(new Blob([$ ('transcript').value],{type:'text/plain;charset=utf-8'}),selected+'.txt');
+$('downloadJson').onclick=()=>download(new Blob([JSON.stringify(current.result,null,2)],{type:'application/json'}),selected+'.json');
+$('delete').onclick=()=>action(async()=>{if(!confirm('Delete this recording and its transcript from this laptop? Exported copies are unaffected.'))return;await api('jobs/'+selected,{method:'DELETE'});selected=null;current=null;$('detail').hidden=true;$('empty').hidden=false;$('player').removeAttribute('src');if(audioURL)URL.revokeObjectURL(audioURL);audioURL=null;await refresh();message('Local recording and transcript deleted.');});
+action(async()=>{const config=await (await api('config')).json();$('openaiOption').disabled=!config.openai_configured;$('openaiOption').textContent=config.openai_configured?'GPT-4o — OpenAI API':'GPT-4o — API key needed';$('configuration').textContent=config.openai_configured?'OpenAI key configured; billing and model access are checked when a request is made.':'To enable GPT-4o later, restart the app with --openai and enter your API key.';await refresh();});
+setInterval(()=>action(async()=>{if(current&&['queued','processing'].includes(current.status))await select(current.id,false);}),2500);
+</script></body></html>

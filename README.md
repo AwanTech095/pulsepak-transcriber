@@ -1,202 +1,70 @@
 # PulsePak Transcriber
 
-PulsePak Transcriber is an FYP prototype that converts doctor-patient consultation audio into an editable transcript. The initial language focus is Urdu, Pakistani Punjabi, and English medical terminology.
+PulsePak is a final-year project for recording consultations, producing an editable transcript, and presenting the result for doctor review. The language focus is Urdu, Pakistani Punjabi, and English or mixed medical speech. The doctor will confirm the final report layout, timestamp rules, and other clinical formatting requirements in a later meeting.
 
-## Current goal
+**Current phase:** build the application and its default API-backed transcription route. The optional Whisper/Qwen GPU setup is a separate service offering. Offline recording with upload after reconnection is part of the transcriber feature. See the [implementation workflow](implementation/README.md) for the build order and shared data contract.
 
-Build a working transcription MVP in small, independently testable components:
+## Three paths in one application
 
-1. Upload or record consultation audio.
-2. Send the audio to a remotely hosted transcription model.
-3. Display the returned transcript with audio playback.
-4. Let the doctor review, edit, and download the transcript.
+| Path | Purpose | Current state |
+| --- | --- | --- |
+| **Main API-backed route** | Default processing for the doctor portal. The existing planned provider is OpenAI `gpt-4o-transcribe`, called only by our backend. | A local adapter and mocked tests exist; live API access, billing, and quality have not been verified. |
+| **Personal/dedicated GPU service** | Optional setup for a doctor or clinic that wants our self-hosted open-model workflow on an approved GPU computer or server. | Whisper large-v3 + conditional Qwen was selected and tested in a manual Colab notebook. Packaging and deployment wait for GPU access. |
+| **Offline capture and sync** | Let health workers record without internet, then upload safely and receive results when connected. | Planned; no offline queue or sync implementation exists yet. |
 
-Patient records, clinical summaries, live transcription, and offline synchronization are later phases. They are outside the first MVP.
+The local-model option is a separate deployment and support service. It does not block development of the main app. Both processing routes will return the same application result shape so the review screen and exports work consistently.
 
-## Transcription strategy
+## User workflow
 
-The application will support interchangeable transcription providers behind one backend interface.
+1. A doctor or health worker records or uploads permitted consultation audio.
+2. If disconnected, the app saves the recording locally, marks it pending, and synchronizes it after connectivity returns. Processing begins only after server receipt.
+3. The backend creates a job and sends audio through the configured processing route. The main route uses the API-backed provider; an optional dedicated installation uses the Whisper/Qwen worker.
+4. The portal displays audio playback, the original transcript, English translation when produced, processing status, and any available timestamps or speaker labels.
+5. The doctor reviews, corrects, approves, and exports the result. Raw model output remains separate from corrections.
 
-### Primary path: self-hosted Whisper
+The result schema allows timestamps and speaker labels but does not invent them. The planned `gpt-4o-transcribe` JSON response is text-oriented; timing and diarization requirements may require a separate step after the doctor confirms the desired report format. [Official OpenAI documentation](https://developers.openai.com/api/reference/cli/resources/audio) lists the supported response formats, and its [speech-to-text guide](https://developers.openai.com/api/docs/guides/speech-to-text) describes the separate speaker-labeling model. English translation for the main route likewise needs a separately chosen and tested step.
 
-- Model: Whisper large-v3-turbo.
-- Runtime: `faster-whisper` on an NVIDIA GPU.
-- Initial hosting: a temporary serverless or hosted GPU service.
-- Preferred long-term prototype hosting: the university GPU server, subject to permission and network availability.
-- The Whisper service will expose an authenticated API that receives audio and returns a transcript.
+## Current build sequence
 
-Modal is the first serverless GPU candidate because it supports persistent web endpoints and currently includes monthly compute credits on its Starter plan. Hugging Face ZeroGPU is an experiment/demo alternative, but its queues, daily quota, and Gradio-only requirement make it less suitable as the main backend. The final temporary host will be selected after account access, billing requirements, cold-start time, and audio processing speed are checked.
+1. Define the shared recording, job, transcript, translation, review, and export contract.
+2. Build the FastAPI application backend and React/TypeScript doctor interface against that contract, using safe fixture results while provider details are settled.
+3. Validate the main API route with permitted real audio once account access is ready; add the needed translation and timing steps based on the doctor's format.
+4. Add durable offline recording, idempotent upload, recovery after interrupted sync, and clear pending/uploaded/processing states.
+5. Finalize the doctor's report and timestamp standard after the meeting.
+6. When a university or paid GPU machine is available, package and benchmark the optional Whisper/Qwen service for personal/dedicated installations.
 
-### Comparison path: managed OpenAI API
+Representative spoken Urdu, Pakistani Punjabi, and mixed-language recordings need human-reviewed transcript and translation references before either route is considered reliable for clinical use. Songs are stress tests, not consultation benchmarks.
 
-- Model: `gpt-4o-transcribe`.
-- The application backend will call the OpenAI Audio Transcriptions API.
-- The API key will remain on the backend and will never be included in frontend code or committed to Git.
-- This path will allow us to compare accuracy, latency, correction effort, and cost against self-hosted Whisper.
-
-The OpenAI integration is a later component. The first implementation target is the self-hosted Whisper service.
-
-## Planned architecture
-
-```text
-Doctor's browser
-      |
-      | uploads recorded audio
-      v
-PulsePak backend
-      |
-      | selects configured transcription provider
-      v
-+-----------------------------+
-| Whisper GPU service         |
-| OR gpt-4o-transcribe API    |
-+-----------------------------+
-      |
-      | transcript + metadata
-      v
-Doctor reviews, edits and exports transcript
-```
-
-The browser will never call a paid provider or GPU service using a secret credential directly. The PulsePak backend will control authentication, validation, provider selection, errors, and result formatting.
-
-## MVP scope
-
-- Upload a supported audio recording.
-- Validate file type, size, and duration.
-- Submit a transcription job without blocking the browser.
-- Show queued, processing, completed, and failed states.
-- Transcribe with Whisper large-v3-turbo on a remote GPU.
-- Display the transcript beside audio playback.
-- Edit and download the corrected transcript.
-- Retain the raw model output separately from the doctor's corrections.
-- Configure the transcription provider through backend settings.
-
-## Development roadmap
-
-### Component 0 — Project definition
-
-- [x] Create the private GitHub repository.
-- [x] Create the initial project directories and Python environment.
-- [x] Define the MVP, architecture, and development sequence.
-
-### Component 1 — Whisper GPU service
-
-- [ ] Select the temporary GPU host.
-- [ ] Deploy `faster-whisper` with Whisper large-v3-turbo.
-- [ ] Create authenticated health and transcription endpoints.
-- [ ] Accept one audio file and return normalized transcript JSON.
-- [ ] Measure cold-start time, transcription time, and GPU usage.
-
-### Component 2 — Application backend
-
-- [ ] Create the FastAPI application.
-- [ ] Add audio validation and temporary storage.
-- [ ] Create asynchronous transcription jobs and status endpoints.
-- [ ] Add a provider interface for Whisper and OpenAI.
-- [ ] Store raw and corrected transcript versions.
-
-### Component 3 — Doctor web interface
-
-- [ ] Create the React and TypeScript application.
-- [ ] Add audio upload and processing status.
-- [ ] Add audio playback and editable transcript view.
-- [ ] Add transcript download.
-
-### Component 4 — OpenAI comparison provider
-
-- [ ] Add the `gpt-4o-transcribe` backend adapter.
-- [ ] Store credentials securely in environment variables.
-- [ ] Return the same normalized result format as Whisper.
-- [ ] Compare both providers on the same permitted recordings.
-
-### Component 5 — Evaluation
-
-- [ ] Prepare permitted Urdu, Punjabi, and mixed-language samples.
-- [ ] Record dataset source and license information.
-- [ ] Measure transcription errors, medical-term errors, latency, and correction time.
-- [ ] Select the default provider using recorded evidence.
-
-### Component 6 — University GPU migration
-
-- [ ] Confirm the GPU model, VRAM, operating system, and administrator access.
-- [ ] Confirm permission for long-running services and external network access.
-- [ ] Deploy the same containerized Whisper service on the university server.
-- [ ] Secure access through HTTPS, authentication, and approved network rules.
-
-### Component 7 — Doctor pilot
-
-- [ ] Add user authentication and access control.
-- [ ] Define consent, retention, and deletion rules for consultation audio.
-- [ ] Deploy the application for supervised doctor testing.
-- [ ] Collect feedback and measure time saved during transcript correction.
-
-## Planned technology stack
-
-| Area | Planned technology |
-| --- | --- |
-| Web interface | React, TypeScript, Vite |
-| Application backend | Python, FastAPI |
-| Open-model transcription | Whisper large-v3-turbo with `faster-whisper` |
-| Managed transcription | OpenAI `gpt-4o-transcribe` |
-| Development database | SQLite initially |
-| Pilot database | PostgreSQL |
-| Audio processing | PyAV/FFmpeg as required |
-| Packaging and deployment | Docker |
-| Source control | Git and GitHub |
-
-These are planned choices. Dependencies will be added only when their component is implemented.
-
-## Repository layout
+## Repository status and layout
 
 ```text
-pulsepak-transcriber/
-├── backend/       # Application API and transcription provider adapters
-├── frontend/      # Doctor-facing browser application
-├── docs/          # Setup notes and architecture decisions
-└── notebooks/     # Optional model experiments; not the production backend
+backend/transcriber/      Local single-user FastAPI workspace and API adapter prototype
+backend/whisper_service/  Portable Whisper service prototype
+backend/tests/            Local behavior and notebook tests
+frontend/                 Placeholder; React/TypeScript app not started
+implementation/           Current product workflow and build plan
+docs/                     Setup notes and earlier experiment guides
+notebooks/                Manual Colab model experiments
+readmeUpdated.md          Model research, live-test findings, and historical decisions
 ```
 
-## Local development setup
+The existing local workspace supports upload/playback, SQLite jobs, Colab result import, corrections, and downloads. It is not a multi-user doctor portal; it does not support offline sync or the combined Whisper/Qwen report. The `gpt-4o-transcribe` adapter has mocked tests but has not made a live paid request in this project. The expanded implementation and notebooks may still be untracked local files; check Git status before relying on the remote repository.
 
-Verified development tools:
+## Local prototype setup
 
-- Python 3.12.5
-- Node.js 22.14.0
-- npm 10.9.2
-- Git 2.53.0
-
-Create the Python environment if it does not already exist:
+Python 3.12.5, Node.js 22.14.0, npm 10.9.2, and Git 2.53.0 were observed on the development machine. The existing Python environment is `backend/.venv`.
 
 ```powershell
-python -m venv backend/.venv
+.\backend\.venv\Scripts\python.exe -m pip install -r backend\requirements-app.txt
+.\backend\.venv\Scripts\python.exe backend\run_app.py
 ```
 
-Run its Python directly:
+Open `http://127.0.0.1:8000` for the single-user local workspace. See [the workspace guide](docs/manual-colab-and-openai.md) for its current limits and [readmeUpdated.md](readmeUpdated.md) for the optional model research. Do not expose the local workspace as a public clinical app.
 
-```powershell
-.\backend\.venv\Scripts\python.exe --version
-```
+## Data rules
 
-Application dependencies have not been installed yet.
-
-## Security and data rules
-
-- Never commit API keys, tokens, patient audio, or transcripts.
-- Use only permitted public data until patient consent and storage rules are established.
-- Authenticate every transcription endpoint.
-- Encrypt traffic with HTTPS when services are accessed over a network.
-- Keep uploaded audio only for the period required by the agreed retention policy.
-- Do not treat an automatically generated transcript as an approved clinical record.
-
-## Documentation references
-
-- [Whisper repository](https://github.com/openai/whisper)
-- [faster-whisper repository](https://github.com/SYSTRAN/faster-whisper)
-- [OpenAI GPT-4o Transcribe documentation](https://developers.openai.com/api/docs/models/gpt-4o-transcribe)
-- [Modal pricing](https://modal.com/pricing)
-- [Modal web functions](https://modal.com/docs/guide/webhooks)
-- [Hugging Face ZeroGPU](https://huggingface.co/docs/hub/spaces-zerogpu)
-
-## Current next step
-
-Implement **Component 1: Whisper GPU service**, beginning with selecting and verifying the temporary GPU hosting account. No application frontend or OpenAI API integration will be built until the Whisper endpoint works independently.
+- Use permitted public or synthetic audio until consent, access control, retention, and deletion rules are agreed.
+- Keep API keys and provider credentials on the backend; never put them in browser code or Git.
+- Treat every generated transcript and translation as a draft requiring human review.
+- Mark offline recordings as pending until the server confirms receipt. Preserve failed uploads for safe retry.
+- Keep raw provider output separate from doctor corrections and record which version was approved.
