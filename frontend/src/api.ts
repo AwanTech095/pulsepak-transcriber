@@ -5,7 +5,14 @@ export type Job = {
   audio_seconds: number
   language: string | null
   error: string | null
-  result: { original_text: string; english_text: string; model: string; segments: unknown[] } | null
+  result: {
+    original_text: string
+    english_text: string
+    model: string
+    segments: unknown[]
+    speaker_turns?: { speaker_id: string; text: string }[]
+    speaker_roles?: { speaker_id: string; role: 'doctor' | 'patient' | 'other' | 'unknown'; evidence: string }[]
+  } | null
   corrected_original: string | null
   corrected_english: string | null
 }

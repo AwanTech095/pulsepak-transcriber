@@ -1,8 +1,8 @@
 # PulsePak Transcriber — Updated progress and next steps
 
-Updated: 27 September 2026
+Updated: 2 October 2026
 
-This file records model experiments and user-reported tests. The current **product implementation plan** is in [implementation/README.md](implementation/README.md): the main app uses an API-backed route, Whisper/Qwen is an optional personal/dedicated GPU service, and offline recording sync is part of the transcriber feature. Sections below retain research history; the product plan supersedes earlier statements that put Whisper on the main app path or deferred the API route.
+This file records model experiments, user-reported tests, and the current application prototype. The intended product has three paths: an API-backed main application, an optional personal/dedicated Whisper/Qwen setup service, and offline capture with later synchronization. This document supersedes earlier sections below where they describe the application as future work; the Colab and GPU research history remains useful context. `implementation/README.md` still describes the agreed target workflow and should be reconciled with this prototype status.
 
 ## 1. Project objective
 
@@ -10,7 +10,7 @@ Build a consultation transcription prototype supporting **Urdu, Pakistani Punjab
 
 - The original-language transcript. Shahmukhi for Pakistani Punjabi is preferred, but has not been reliably achieved by the tested models.
 - An English translation that conveys meaning rather than Romanizing the original words.
-- Audio playback, transcript review/editing, and downloads in the eventual application.
+- Audio playback, transcript review/editing, and downloads in the local prototype.
 - A main API-backed processing route for the doctor portal, plus an optional personal/dedicated Whisper/Qwen GPU setup service and offline recording with later synchronization.
 
 Current recordings are public/test samples. Doctor-conversation data and representative medical evaluation remain pending. Songs are useful stress tests but do not establish performance on consultations.
@@ -20,8 +20,9 @@ Current recordings are public/test samples. Doctor-conversation data and represe
 - Repository: [AwanTech095/pulsepak-transcriber](https://github.com/AwanTech095/pulsepak-transcriber).
 - Project folders, initial README, setup documentation, and Python environment were created.
 - Python environment: `backend/.venv`; commands can use its Python directly without terminal activation.
-- Backend code uses Python/FastAPI. React/TypeScript remains the planned full doctor interface.
-- The initial README was committed/pushed earlier. At the time of this summary, the expanded implementation and notebooks remain local modified/untracked work; do not assume they are already available on GitHub.
+- Backend code uses Python/FastAPI; the local doctor workspace is React/TypeScript with Vite.
+- The running prototype is available locally at `http://127.0.0.1:5173/`, with its API on `127.0.0.1:8001`.
+- Check `git status` before assuming recent implementation changes or notebook artifacts have been pushed to GitHub.
 
 ## 3. Hosting decisions
 
@@ -118,21 +119,46 @@ The new [pipeline_colab.ipynb](notebooks/pipeline_colab.ipynb) combines Whisper 
 
 BuzzASR Punjabi was also discussed, but its Punjabi-specific scope does not satisfy the desired single-model Urdu-and-Punjabi requirement.
 
-## 8. Application and main API work: local prototype, next implementation priority
+## 8. Application implementation: local Gemini prototype
 
-Some application work was implemented ahead of the agreed sequence and then set aside at the user's direction:
+A separate React/TypeScript and FastAPI doctor workspace is now implemented under `frontend/` and `backend/main_app/`. It is a local, single-user prototype, not a hosted or clinic-ready portal.
 
-- A local FastAPI/browser workspace for uploads, SQLite job storage, playback, Colab job ZIP export, JSON import, corrections, and downloads.
-- A server-side `gpt-4o-transcribe` adapter with key configuration and error handling.
-- Tests using generated audio, stub inference, and mocked API responses.
+Implemented workflow:
 
-These files exist under `backend/transcriber/` and related launchers. They should not be described as completed or deployed product features. The existing importer presents one result; it has not been completed for the newer multi-output/translation-review workflow.
+1. Record from the browser microphone or select an audio file; choose Urdu, Pakistani Punjabi, or English as the language hint (Urdu is the default).
+2. Save recordings to the browser's IndexedDB queue. When connected, upload them to the local API; failed uploads remain queued on the device. The page also has a manual **Sync now** action and shows server jobs.
+3. The API validates and decodes the recording, stores the audio and job metadata locally in SQLite, then queues model processing. Upload and inference are separate states.
+4. Gemini processes audio through the backend. The current provider is `gemini-3.8-flash`, with bounded retries and fallback to `gemini-3.7-flash`, then `gemini-3.5-flash`, on HTTP 429 or 503 only. Other errors stop without model fallback. The result records the model that answered and the number of interaction attempts. Failed server jobs can be manually retried without uploading the audio again.
+5. Review the original-language transcript and English translation alongside audio playback; inspect Gemini's unverified speaker-turn and doctor/patient/other/unknown role guesses; edit, save a draft, approve, and download text.
 
-The existing `gpt-4o-transcribe` adapter is the planned **main processing route** for the application, based on the current project decision. No paid inference or live API validation has been performed here. Billing/access plus a backend key and a permitted live recording are needed to verify it. The application will be built around a shared result contract now, using fixtures until live access is ready. `gpt-4o-transcribe` provides transcription text; English translation, timestamps, and speaker labels must be handled as separate requirements rather than assumed from this adapter. See [the implementation workflow](implementation/README.md).
+The app keeps the Gemini API key on the backend, stores recordings under the local `data/main_app/` directory, and marks model output for human review. MP4 inputs are decoded and converted to mono 16 kHz WAV before provider submission. The API accepts files up to 25 MB and 3600 seconds. The backend currently runs one Gemini job at a time. The frontend checks for job updates periodically.
+
+To run locally, start the backend from the repository root with `backend/.venv` Python and `backend/run_main_app.py --gemini`; the API prompts for the Gemini key without echoing it. In a second terminal, run `npm run dev` from `frontend/` and open `http://127.0.0.1:5173/`. In PowerShell, use `npm.cmd run dev` if the `npm` script is blocked by execution policy.
+
+### Current Gemini timing observations
+
+These are user-test results recorded by the local prototype. Gemini processing time includes the provider request and any retry/fallback attempts; these measurements do not separate upload, queue wait, provider wait, or inference time.
+
+| Audio duration | Model that returned a result | Attempts | Reported Gemini processing time |
+| ---: | --- | ---: | ---: |
+| 5.8 s | `gemini-3.8-flash` | 1 (pre-fallback timing field) | 8.7 s |
+| 3.7 s | `gemini-3.7-flash` | 5 | 68.3 s |
+| 445.5 s | `gemini-3.5-flash` | 7 | 140.4 s |
+
+The later jobs followed transient 503/429 failures on preferred models. The short clip taking over a minute indicates that model retries and service availability can dominate runtime; the long recording taking about 2 minutes 20 seconds also reflects the greater audio workload. These are a few runs, not a latency guarantee or a representative medical benchmark. Deployment may reduce local queueing and upload overhead, but it cannot guarantee faster responses from Google's model service. Gemini 3.x thinking can also add latency; any change to its settings must be checked against transcript quality. Google recommends bounded exponential backoff for transient errors ([troubleshooting guide](https://ai.google.dev/gemini-api/docs/troubleshooting)).
+
+### Prototype boundaries and outstanding work
+
+- Offline capture and later upload are implemented with browser storage and a service worker, but recovery, storage exhaustion, browser shutdown, device loss, and real-world offline behavior still need systematic testing on target devices.
+- The app is loopback-only, unauthenticated, and single-user. It is not deployed or ready for real patient data. Consent, access control, retention, encryption, clinic accounts, and production operations remain to be designed.
+- Gemini now receives an explicit request to separate speaker turns and tentatively infer doctor/patient roles from conversational evidence. These are model guesses that need comparison with known speakers; no word/segment timestamps or verified identities are produced. The doctor must confirm the report layout and timing standard; do not infer missing timestamps.
+- Audio from real doctor consultations has not yet been validated. Current successful runs establish that the end-to-end prototype can process and review audio, not clinical transcription/translation accuracy.
+- The earlier `gpt-4o-transcribe` adapter in `backend/transcriber/providers.py` remains a separate prototype/candidate and has not made a live request here. The current browser app uses Gemini; the provider can be replaced or compared later without treating either model choice as final.
+- The optional local/dedicated Whisper large-v3 plus conditional Qwen path remains a separate manual Colab experiment. It is not wired to this app or deployed on a GPU server.
 
 ## 9. Validation completed and its limits
 
-Local checks have exercised audio decoding, duration/upload limits, Unicode handling, notebook syntax, full-audio chunk coverage, model-call settings, one-model/multiple-pass behavior, separate output preservation, job/result matching, and text input/chunking behavior. Relevant tests passed during their implementation turns; this summary does not claim a fresh full-suite run.
+Local checks have exercised audio decoding, duration/upload limits, Unicode handling, notebook syntax, full-audio chunk coverage, model-call settings, separate output preservation, job/result matching, and text input/chunking behavior. The current Gemini app adapter has mocked coverage for inline audio, uploaded files, MP4-to-WAV conversion, transient-error fallback, stopping on non-retryable errors, and manual job retry. Its latest targeted run passed **10 tests**, and the frontend production build completed successfully.
 
 Most inference tests use stub models and do not establish linguistic quality. Real Colab results were provided by the user. Public hosting, representative doctor data, reproducible quality scores, and a production deployment remain unverified.
 
@@ -194,12 +220,13 @@ The sequential notebook completed both a short clip and a 209-second song on a [
 
 ## 12. Immediate next steps
 
-1. Define a provider-neutral recording/job/result schema for original transcript, optional English translation, optional timestamps and speakers, review state, corrections, and exports. Do not invent provider data that is absent. See [implementation/README.md](implementation/README.md).
-2. Build the React/TypeScript doctor app and application-grade FastAPI backend around the **main API-backed route**. Use fixture results while provider credentials and doctor formatting requirements are pending. The current local workspace is only a single-user prototype.
-3. Verify the existing `gpt-4o-transcribe` adapter with a permitted live recording once API access is ready. Decide and validate the separate English translation and timing/speaker steps after the doctor's format meeting.
-4. Build offline recording and durable sync: show pending-on-device versus uploaded versus processing, use stable recording IDs/checksums, and recover from interrupted or duplicate uploads.
-5. In parallel, evaluate spoken Urdu, Pakistani Punjabi, and mixed-language clips against human-reviewed references. Keep songs in a separate stress-test category.
-6. When university or paid GPU access is confirmed, package and benchmark Whisper/Qwen as the **optional personal/dedicated installation service**. Investigate its higher long-recording memory sample before sizing hardware.
+1. Test the working Gemini workflow on permitted, representative doctor-conversation samples and compare Urdu, Punjabi, and English results against human-reviewed references. Keep model-generated translations as drafts.
+2. Record upload time, queue wait, each model's response time/status, fallback count, and total time separately. Use enough samples to estimate normal and slow-case latency; the three timings above are preliminary only.
+3. Meet the doctor to confirm transcript layout, language presentation, timestamps, speaker labels, corrections, sign-off, and export format. The current app intentionally does not invent timestamps or speakers.
+4. Harden the prototype before any real patient use: user/clinic authentication, authorization, secure deployment and storage, retention/deletion policy, consent workflow, audit trail, and safe backup/recovery.
+5. Exercise offline behavior on target phones/computers, including loss of connectivity during capture/upload, browser close/reopen, duplicate sync, and storage limits. Keep the local copy until the server confirms receipt under the agreed policy.
+6. Decide the main production provider after comparing Gemini with the existing `gpt-4o-transcribe` adapter on the same reviewed samples for quality, latency, rate limits, cost, and data-handling terms. Add translation/timing stages based on the doctor's confirmed format.
+7. When university or paid GPU access is confirmed, package and benchmark Whisper/Qwen as the **optional personal/dedicated installation service**. Investigate long-recording memory use before sizing hardware.
 
 ## Key files and references
 
@@ -216,7 +243,11 @@ The sequential notebook completed both a short clip and a 209-second song on a [
 | [component-1-current.md](docs/component-1-current.md) | Earlier completion checklist; latest Qwen/TransLynx feedback is recorded in this summary |
 | `backend/build_*notebook.py` | Rebuild notebook artifacts from their maintained source |
 | `backend/whisper_service/` | Portable Whisper engine and service |
+| `backend/main_app/` | Local FastAPI app API, Gemini adapter, job processing and review endpoints |
+| `backend/run_main_app.py` | Local Gemini app API launcher; reads the API key with a hidden prompt when run with `--gemini` |
+| `frontend/` | React/TypeScript doctor workspace, IndexedDB offline queue, and service worker |
+| `data/main_app/` | Local SQLite job records and uploaded audio (not for source control) |
 | `backend/tests/` | Local behavior and notebook checks |
-| [implementation/README.md](implementation/README.md) | Current three-path product workflow and application build order |
+| [implementation/README.md](implementation/README.md) | Agreed target workflow and build plan; some prototype status described here has since changed |
 
 Model references: [Whisper](https://github.com/openai/whisper), [TransLynx](https://huggingface.co/Ghost3454/translynx-pakistani-punjabi-whisper-small), [Qwen3-4B-Instruct](https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507), [SeamlessM4T v2 Large](https://huggingface.co/facebook/seamless-m4t-v2-large).

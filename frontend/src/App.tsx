@@ -150,7 +150,7 @@ export default function App() {
       <section className="intro">
         <div><span className="eyebrow">Consultation transcription</span><h1>Record, review, and approve.</h1>
           <p>Capture a consultation here or upload an audio file. Recordings made without internet stay on this device until they reach the server.</p></div>
-        <div className="model-badge"><span>Processing model</span><strong>Gemini 3.8 Flash</strong><small>{configured ? 'Backend configured' : 'Awaiting backend API key'}</small></div>
+        <div className="model-badge"><span>Processing model</span><strong>Gemini 3.8 Flash</strong><small>{configured ? '3.7 and 3.5 Flash available as fallbacks' : 'Awaiting backend API key'}</small></div>
       </section>
 
       {message && <div className="notice" role="status">{message}<button onClick={() => setMessage('')} aria-label="Dismiss">×</button></div>}
@@ -191,7 +191,27 @@ export default function App() {
         <div className="section-heading"><div><span className="eyebrow">03 · Review</span><h2>{selected ? selected.filename : 'Select a consultation'}</h2></div>{selected && <span className="review-state">{selected.status.replaceAll('_', ' ')}</span>}</div>
         {!selected ? <div className="empty">Choose a consultation above to listen and review its result.</div> : <>
           <audio controls src={`/api/jobs/${selected.id}/audio`} className="player" />
+          {selected.result?.model && <p className="muted">Processed by {selected.result.model}.</p>}
+          {selected.result && <section className="speaker-analysis">
+            <h3>AI speaker and role guesses</h3>
+            <p className="muted">Unverified model inference. Compare these labels with what you know about the conversation.</p>
+            {selected.result.speaker_roles?.length ? <ul className="speaker-roles">
+              {selected.result.speaker_roles.map(item => <li key={item.speaker_id}>
+                <strong>{item.speaker_id}: {item.role}</strong>
+                {item.evidence && <span>{item.evidence}</span>}
+              </li>)}
+            </ul> : <p className="muted">The model did not return speaker role guesses for this result.</p>}
+            {selected.result.speaker_turns?.length ? <details>
+              <summary>Inspect detected speaker turns ({selected.result.speaker_turns.length})</summary>
+              <ol className="speaker-turns">{selected.result.speaker_turns.map((item, index) => <li key={`${item.speaker_id}-${index}`}>
+                <strong>{item.speaker_id}</strong><span>{item.text}</span>
+              </li>)}</ol>
+            </details> : null}
+          </section>}
           {selected.error && <p className="error">{selected.error}</p>}
+          {selected.status === 'failed' && configured && <div className="callout">The recording is still saved on the server.
+            <button className="primary" onClick={() => startProcessing(selected.id).then(refresh).catch(error => setMessage(error.message))}>Retry processing</button>
+          </div>}
           {selected.status === 'awaiting_provider' && <div className="callout">The recording is safely on the server. Configure the backend API key to process it.
             {configured && <button className="primary" onClick={() => startProcessing(selected.id).then(refresh).catch(error => setMessage(error.message))}>Process now</button>}
           </div>}

@@ -152,9 +152,10 @@ def create_app(data_dir: Path | None = None, provider=None):
             raise HTTPException(409, "Set GEMINI_API_KEY on the backend first.")
         with lock:
             job = get_job(job_id)
-            if job["status"] != "awaiting_provider":
-                raise HTTPException(409, "This job is not awaiting a provider.")
+            if job["status"] not in {"awaiting_provider", "failed"}:
+                raise HTTPException(409, "This job cannot be processed again in its current state.")
             job["status"] = "queued"
+            job["error"] = None
             store.save(job)
             pool.submit(process, job["id"])
         return job
