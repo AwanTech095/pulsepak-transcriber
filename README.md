@@ -1,6 +1,7 @@
 # PulsePak Transcriber
 
 **Local-model development branch:** `feature/local-whisper`. Start with
+[the branch context README](README_LOCAL_WHISPER.md), then
 [the GPU PC setup and testing guide](docs/local-gpu.md). It includes a standalone
 turbo/large-v3 benchmark, the finalized Colab notebook plus a local GPU adaptation,
 and an independent Whisper service on port 8002. API/Gemini development stays on
