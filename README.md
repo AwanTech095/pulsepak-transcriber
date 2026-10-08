@@ -1,5 +1,12 @@
 # PulsePak Transcriber
 
+**Local-model development branch:** `feature/local-whisper`. Start with
+[the GPU PC setup and testing guide](docs/local-gpu.md). It includes a standalone
+turbo/large-v3 benchmark, the finalized Colab notebook plus a local GPU adaptation,
+and an independent Whisper service on port 8002. API/Gemini development stays on
+`main`. The older roadmap below predates the working React/Gemini prototype;
+see `readmeUpdated.md` for that implementation's current status.
+
 PulsePak is a final-year project for recording consultations, producing an editable transcript, and presenting the result for doctor review. The language focus is Urdu, Pakistani Punjabi, and English or mixed medical speech. The doctor will confirm the final report layout, timestamp rules, and other clinical formatting requirements in a later meeting.
 
 **Current phase:** build the application and its default API-backed transcription route. The optional Whisper/Qwen GPU setup is a separate service offering. Offline recording with upload after reconnection is part of the transcriber feature. See the [implementation workflow](implementation/README.md) for the build order and shared data contract.

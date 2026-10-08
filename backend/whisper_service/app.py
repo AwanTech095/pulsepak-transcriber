@@ -35,7 +35,7 @@ def create_app(settings: Settings | None = None, engine=None) -> FastAPI:
     def health():
         return {
             "status": "ok",
-            "model": "whisper-large-v3-turbo",
+            "model": settings.model_path,
             "model_loaded": engine.loaded,
             "device": settings.device,
             "busy": inference_lock.locked(),

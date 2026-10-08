@@ -1,0 +1,6 @@
+# Independent inference/benchmark/service environment. CUDA libraries are installed separately.
+fastapi>=0.116,<1
+uvicorn>=0.35,<1
+faster-whisper==1.2.1
+av>=14,<19
+httpx>=0.28,<1

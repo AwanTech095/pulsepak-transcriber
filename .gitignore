@@ -5,6 +5,8 @@
 
 # Python
 .venv/
+.venv-gpu/
+.ipynb_checkpoints/
 venv/
 __pycache__/
 *.py[cod]
@@ -38,6 +40,7 @@ outputs/
 *.sqlite*
 *.db
 *.log
+models/
 
 # Machine-specific files
 .DS_Store

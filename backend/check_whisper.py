@@ -18,7 +18,10 @@ def main():
     parser.add_argument("--audio", type=Path, help="Omit to check /health only")
     parser.add_argument("--language", choices=["auto", "pa", "ur", "en"], default="auto")
     parser.add_argument("--output-dir", type=Path, default=Path("outputs"))
+    parser.add_argument("--timeout", type=float, default=180, help="Request timeout in seconds; increase for a cold GPU worker")
     args = parser.parse_args()
+    if args.timeout <= 0:
+        parser.error("Timeout must be positive.")
     target = urlsplit(args.url)
     if target.scheme != "https" and not (target.scheme == "http" and target.hostname in {"localhost", "127.0.0.1"}):
         parser.error("Use HTTPS for a remote server; HTTP is supported only for localhost.")
@@ -28,7 +31,7 @@ def main():
         parser.error("Choose a nonempty audio file up to 25 MiB.")
     token = os.getenv("WHISPER_API_TOKEN") or getpass.getpass("Whisper service token (hidden): ")
     try:
-        with httpx.Client(timeout=180, headers={"Authorization": f"Bearer {token}"}, follow_redirects=False) as client:
+        with httpx.Client(timeout=args.timeout, headers={"Authorization": f"Bearer {token}"}, follow_redirects=False) as client:
             base = args.url.rstrip("/")
             if args.audio:
                 with args.audio.open("rb") as audio:
