@@ -144,6 +144,13 @@ on that PC first. External access needs an approved VPN/tunnel or authenticated
 HTTPS setup. Disconnecting AnyDesk normally leaves a process running, but terminal
 closure, sign-out, sleep or reboot can stop it.
 
+The lab GPU PC was verified as a possible initial API host on 9 October 2026:
+an authenticated local HTTP request transcribed the 7-minute test recording on the
+RTX A4000. See [the GPU host pilot plan](docs/gpu-host-pilot.md) for the intended
+doctor-app-to-GPU-PC arrangement and the work required before remote access.
+For code-switching and speaker-label evaluation, give a teammate the
+[step-by-step test handoff](README_TEST_CODE_SWITCHING.md).
+
 Confirm overnight/weekend power, internet, shared use, administrator permission,
 and restart recovery independently. If continuous university hosting is unavailable,
 the lab still serves its purpose for evaluating and packaging the clinic's own box.

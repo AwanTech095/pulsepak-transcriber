@@ -21,12 +21,16 @@ def main():
     parser.add_argument("--language", choices=["ur", "pa", "en", "auto"], default="ur")
     parser.add_argument("--runs", type=int, default=3)
     parser.add_argument("--translate", action="store_true", help="Additional audio-to-English pass; requires large-v3")
+    parser.add_argument("--multilingual", action="store_true",
+                        help="Detect language for every decoding segment (code-switching experiment)")
     parser.add_argument("--output-dir", type=Path, default=Path("outputs/whisper-benchmarks"))
     args = parser.parse_args()
     if args.runs < 1 or not args.audio.is_file() or not 0 < args.audio.stat().st_size <= 25_000_000:
         parser.error("Choose a nonempty audio file up to 25 MB and at least one run.")
     if args.translate and args.model == "large-v3-turbo":
         parser.error("Use --model large-v3 for the direct translation comparison.")
+    if args.multilingual and args.language != "auto":
+        parser.error("Use --language auto with --multilingual for the code-switching comparison.")
     engine = WhisperEngine(Settings(token="local-benchmark-" + "x" * 32,
         model_path=args.model, max_audio_seconds=3600,
         original_audio_input=True, temperature=None))
@@ -38,7 +42,8 @@ def main():
         probe = GpuMemoryProbe().start()
         started = perf_counter()
         try:
-            result = engine.transcribe(args.audio, None if args.language == "auto" else args.language)
+            result = engine.transcribe(args.audio, None if args.language == "auto" else args.language,
+                                       multilingual=args.multilingual)
             translation = engine.transcribe(args.audio, None if args.language == "auto" else args.language,
                                            task="translate") if args.translate else None
         finally:

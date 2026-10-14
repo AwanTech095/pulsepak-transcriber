@@ -59,7 +59,8 @@ class WhisperEngine:
     def loaded(self):
         return self.model is not None
 
-    def transcribe(self, path: Path, language: str | None, *, task: str | None = None, initial_prompt: str | None = None) -> dict:
+    def transcribe(self, path: Path, language: str | None, *, task: str | None = None,
+                   initial_prompt: str | None = None, multilingual: bool = False) -> dict:
         task = self.settings.task if task is None else task
         if task not in {"transcribe", "translate"}:
             raise ValueError("Task must be transcribe or translate.")
@@ -95,6 +96,7 @@ class WhisperEngine:
             task=task,
             beam_size=5,
             vad_filter=True,
+            multilingual=multilingual,
             **options,
         )
         # faster-whisper executes transcription while this generator is consumed.
@@ -125,5 +127,6 @@ class WhisperEngine:
                 "temperature": "library_default" if self.settings.temperature is None else self.settings.temperature,
                 "model_loaded_this_request": loaded_this_request,
                 "initial_prompt": initial_prompt,
+                "multilingual": multilingual,
             },
         }
