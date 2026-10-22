@@ -1,20 +1,28 @@
-"""SQLite job metadata survives restarts; recordings remain local until exported."""
+"""Persistent local metadata; the main app lifecycle handles explicit removal."""
 
 import json
 import sqlite3
+from datetime import datetime, timezone
 from pathlib import Path
 
 
 class Store:
-    def __init__(self, root: Path):
+    def __init__(self, root: Path, *, recover=True):
         self.root = root.resolve()
         self.root.mkdir(parents=True, exist_ok=True)
         self.db = self.root / "jobs.sqlite3"
         with self.connect() as conn:
             conn.execute("CREATE TABLE IF NOT EXISTS jobs (id TEXT PRIMARY KEY, payload TEXT NOT NULL)")
+        if recover:
+            self.recover_unfinished()
+
+    def recover_unfinished(self):
         for job in self.list():
             if job["status"] in {"queued", "processing"}:
                 job.update(status="failed", error="App stopped before the result was saved. A paid request may have completed; it was not retried.")
+                attempts = job.get('attempts') or []
+                if attempts and attempts[-1].get('status') == 'processing':
+                    attempts[-1].update(status='interrupted', finished_at=datetime.now(timezone.utc).isoformat(), error=job['error'])
                 self.save(job)
 
     def connect(self):

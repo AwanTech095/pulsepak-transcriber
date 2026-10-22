@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; media-src blob:; connect-src 'none'">
+<title>Speaker and timestamp review</title>
+<style>
+body{font:16px/1.5 system-ui,sans-serif;margin:24px auto;padding:0 20px;max-width:1100px;color:#172c38;background:#f6f8fa}h1{font-size:26px}section{background:white;padding:18px;border:1px solid #d8e0e5;border-radius:10px;margin:16px 0}button,select,input{font:inherit;padding:6px}button{cursor:pointer}audio{width:100%;margin:12px 0}table{border-collapse:collapse;width:100%}th,td{padding:10px;text-align:left;vertical-align:top;border-bottom:1px solid #e0e6eb}tr.active{background:#e2f4ef}.muted{color:#52616b}.warn{color:#8d390c}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}label{display:inline-block;margin:4px 12px 4px 0}.scroll{overflow-x:auto}td small{display:block}input[type=text]{width:170px}#status{font-weight:600}
+</style></head><body>
+<h1>Speaker and timestamp review</h1>
+<p>Standalone experiment. These are the diarization provider's segment times and anonymous speaker IDs. They have not been aligned to the preferred source or English transcript.</p>
+<section>
+<h2>1. Select the original recording</h2>
+<p id="expected"></p><input id="audio-file" type="file" accept="audio/*,video/mp4,video/webm"><audio id="player" controls></audio>
+<p id="status" role="status">Select a local recording to enable playback.</p>
+<label><input id="same-recording" type="checkbox">I confirm this is the recording used for these diarization results.</label>
+<p class="muted">The file stays in this browser. No upload or API call occurs. Filename and duration checks cannot prove it is the same recording.</p>
+<div id="warnings" class="warn"></div>
+</section>
+<section><h2>2. Review speakers and boundaries</h2>
+<p>First replay flagged intervals with the provider times unchanged. Clip playback now uses the audio engine's bounded duration instead of the browser's periodic timeupdate event, which can stop late. If you still hear adjacent speech, adjust start/end seconds, replay, then confirm the selected timing. Keep genuine simultaneous speech noted rather than trimming it away.</p>
+<div id="roles"></div><p class="muted">Role choices are your annotations, not automatic identity verification. IDs apply only to this recording.</p>
+<div class="scroll"><table><thead><tr><th>Audio interval</th><th>Provider speaker</th><th>Audio review</th><th>Note</th></tr></thead><tbody id="segments"></tbody></table></div>
+</section>
+<section><h2>3. Save your review</h2><button id="export">Download review JSON</button>
+<p>Save the download in this review folder and tell your developer. Changes are not saved automatically; closing this page loses unchecked/unsaved work. Your review does not alter any source file.</p><p id="progress"></p></section>
+<section><h2>Reference text</h2><p>Provider wording may differ from our preferred source. The separate source and English references below have no assigned timing or speaker labels.</p><div id="references"></div></section>
+<script id="review-data" type="application/json">__REVIEW_DATA__</script>
+<script>
+__REVIEW_SCRIPT__
+</script></body></html>

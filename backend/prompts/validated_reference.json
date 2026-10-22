@@ -1,0 +1,15 @@
+{
+  "transcription": {
+    "file": "urdu_punjabi_transcription.txt",
+    "model": "gpt-4o-transcribe",
+    "successful_run": "20261016T213504Z-1100f7ad",
+    "sha256_of_stripped_utf8_text": "dee2ad8bdc337af56e4d6aabe3812477d06cc56373239f500abb6a84008f06ef"
+  },
+  "translation": {
+    "file": "translate_transcript_english.txt",
+    "model": "gpt-4.1-mini",
+    "successful_run": "20261017T172848Z-b46c5a2b",
+    "sha256_of_stripped_utf8_text": "5746f575c7c30fb80b5d274882a365fa98c372f24cbf439ce8e5cd5a34137a30"
+  },
+  "note": "Reference hashes identify actual saved successful requests, not whichever prompt was historically called original. These identify configuration, not a guarantee of identical model output."
+}

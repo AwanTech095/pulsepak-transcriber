@@ -15,24 +15,62 @@ export type Job = {
   } | null
   corrected_original: string | null
   corrected_english: string | null
+  current_revision?: number
+  review_version?: number
+  approved_revision?: number | null
+  approved_at?: string | null
+  review_notice?: string
+  created_at?: string
+  processing_stage?: string
+  attempts?: { number: number; status: string; stage: string; error: string | null }[]
+  audio_available?: boolean
+  deletion?: { requested_at: string; attempts: number; error: string | null }
+}
+
+export class ApiError extends Error {
+  constructor(message: string, public status: number) { super(message) }
 }
 
 async function response<T>(request: Promise<Response>): Promise<T> {
   const res = await request
   if (!res.ok) {
     const data = await res.json().catch(() => ({}))
-    throw new Error(data.detail || `Request failed (${res.status})`)
+    throw new ApiError(data.detail || `Request failed (${res.status})`, res.status)
   }
   return res.json() as Promise<T>
 }
 
-export const getConfig = () => response<{ configured: boolean; model: string; max_bytes: number }>(fetch('/api/config'))
+export type BackendConfig = {
+  configured: boolean; model: string; translation_model?: string; max_bytes: number;
+  max_seconds: number; storage_warnings?: string[]
+}
+export const getConfig = () => response<BackendConfig>(fetch('/api/config'))
 export const getJobs = () => response<Job[]>(fetch('/api/jobs'))
+export const getJob = (id: string) => response<Job>(fetch(`/api/jobs/${id}`))
+export const getRevisions = (id: string) => response<{ revisions: { revision: number }[] }>(fetch(`/api/jobs/${id}/revisions`))
 export const uploadRecording = (id: string, audio: Blob, name: string, language: string) =>
-  response<Job>(fetch(`/api/recordings/${id}?filename=${encodeURIComponent(name)}&language=${encodeURIComponent(language)}`, {
+  response<Job>(fetch(`/api/recordings/${id}?filename=${encodeURIComponent(name)}${language === 'auto' ? '' : `&language=${encodeURIComponent(language)}`}`, {
     method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: audio,
   }))
 export const startProcessing = (id: string) => response<Job>(fetch(`/api/jobs/${id}/process`, { method: 'POST' }))
-export const saveReview = (id: string, original_text: string, english_text: string, approved: boolean) =>
+export const saveReview = (id: string, original_text: string, english_text: string, base_version: number) =>
   response<Job>(fetch(`/api/jobs/${id}/review`, { method: 'PUT', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ original_text, english_text, approved }) }))
+    body: JSON.stringify({ original_text, english_text, base_version }) }))
+export const approveReview = (id: string, revision: number, base_version: number) =>
+  response<Job>(fetch(`/api/jobs/${id}/approve`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ revision, base_version }) }))
+export const deleteRecording = (id: string, base_version: number | null) =>
+  response<{ id: string; deleted: boolean }>(fetch(`/api/jobs/${id}`, {
+    method: 'DELETE', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ confirm: true, base_version }),
+  }))
+
+export async function downloadReview(id: string, revision: number, base_version: number, format: 'txt' | 'html') {
+  const res = await fetch(`/api/jobs/${id}/export.${format}?revision=${revision}&base_version=${base_version}`)
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}))
+    throw new Error(data.detail || `Download failed (${res.status})`)
+  }
+  return { blob: await res.blob(), filename: res.headers.get('Content-Disposition')?.match(/filename="([^"]+)"/)?.[1]
+    ?? `${id}-r${revision}.${format}` }
+}

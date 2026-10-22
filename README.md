@@ -1,5 +1,33 @@
 # PulsePak Transcriber
 
+**19 October frontend update:** the doctor workspace now uses the supplied ZIP's
+navy/blue design, PulsePak logo, locally bundled typography and recorder layout.
+It connects recording/upload, source/English editing, versioned approval and
+TXT/HTML export to the existing backend. See
+[run instructions and acceptance walkthrough](docs/frontend-reference-redesign.md).
+Build, rendered-control checks and isolated mocked-provider API flow passed;
+visual/browser and real-recording acceptance remain next.
+
+**18 October backend update:** the doctor-workspace API now defaults to OpenAI
+whole-recording transcription and English translation, with a persistent local
+backend/.env key. Start it with backend/run_main_app.py. See
+[backend module 1 setup](docs/backend-openai-step-1.md) and
+[current feature scope](docs/api-transcriber-final-scope.md). Older status notes
+below describe earlier prototypes. Diarization integration has been withdrawn
+after live quality review. Current prototype: continuous source and English.
+Versioned review/approval is implemented; restart backend and refresh the frontend
+to test it. See [review setup and checks](docs/backend-versioned-review.md).
+Saved-revision TXT/HTML exports are now implemented; see
+[export setup and checks](docs/backend-versioned-export.md).
+Confirmed deletion/manual retention and missing-audio handling are implemented;
+see [recording management checks](docs/backend-recording-lifecycle.md).
+The local text-only backend implementation is ready for frontend work: reliability
+hardening and 87 selected backend checks passed. Final browser/real-recording
+acceptance follows the planned frontend changes. See
+[backend readiness](docs/backend-reliability-and-readiness.md) and
+[frontend API handoff](docs/backend-api-handoff.md).
+See the [backend completion plan](docs/backend-completion-plan.md).
+
 PulsePak is a final-year project for recording consultations, producing an editable transcript, and presenting the result for doctor review. The language focus is Urdu, Pakistani Punjabi, and English or mixed medical speech. The doctor will confirm the final report layout, timestamp rules, and other clinical formatting requirements in a later meeting.
 
 **Current phase:** build the application and its default API-backed transcription route. The optional Whisper/Qwen GPU setup is a separate service offering. Offline recording with upload after reconnection is part of the transcriber feature. See the [implementation workflow](implementation/README.md) for the build order and shared data contract.
@@ -8,9 +36,9 @@ PulsePak is a final-year project for recording consultations, producing an edita
 
 | Path | Purpose | Current state |
 | --- | --- | --- |
-| **Main API-backed route** | Default processing for the doctor portal. The existing planned provider is OpenAI `gpt-4o-transcribe`, called only by our backend. | A local adapter and mocked tests exist; live API access, billing, and quality have not been verified. |
+| **Main API-backed route** | OpenAI `gpt-4o-transcribe` plus `gpt-4.1-mini` English, called only by the backend. | Whole-recording source/English tested on a user sample; backend review, approval, export and lifecycle implemented. Redesigned frontend awaits final browser/recording acceptance. |
 | **Personal/dedicated GPU service** | Optional setup for a doctor or clinic that wants our self-hosted open-model workflow on an approved GPU computer or server. | Whisper large-v3 + conditional Qwen was selected and tested in a manual Colab notebook. Packaging and deployment wait for GPU access. |
-| **Offline capture and sync** | Let health workers record without internet, then upload safely and receive results when connected. | Planned; no offline queue or sync implementation exists yet. |
+| **Offline capture and sync** | Record without internet, then upload and receive results when connected. | IndexedDB completed-draft/UUID queue and production shell caching implemented; browser/offline acceptance pending. |
 
 The local-model option is a separate deployment and support service. It does not block development of the main app. Both processing routes will return the same application result shape so the review screen and exports work consistently.
 
@@ -41,14 +69,18 @@ Representative spoken Urdu, Pakistani Punjabi, and mixed-language recordings nee
 backend/transcriber/      Local single-user FastAPI workspace and API adapter prototype
 backend/whisper_service/  Portable Whisper service prototype
 backend/tests/            Local behavior and notebook tests
-frontend/                 Placeholder; React/TypeScript app not started
+frontend/                 React/TypeScript doctor workspace matching supplied design
 implementation/           Current product workflow and build plan
 docs/                     Setup notes and earlier experiment guides
 notebooks/                Manual Colab model experiments
 readmeUpdated.md          Model research, live-test findings, and historical decisions
 ```
 
-The existing local workspace supports upload/playback, SQLite jobs, Colab result import, corrections, and downloads. It is not a multi-user doctor portal; it does not support offline sync or the combined Whisper/Qwen report. The `gpt-4o-transcribe` adapter has mocked tests but has not made a live paid request in this project. The expanded implementation and notebooks may still be untracked local files; check Git status before relying on the remote repository.
+The current doctor workspace supports recording/upload/playback, queued offline
+uploads, source/English transcription, versioned corrections, approval and exports.
+It remains a local prototype without multi-user access control or the combined
+Whisper/Qwen report. Earlier Colab and single-user tools remain separate. Check
+Git status before relying on the remote repository; local changes may be uncommitted.
 
 ## Local prototype setup
 

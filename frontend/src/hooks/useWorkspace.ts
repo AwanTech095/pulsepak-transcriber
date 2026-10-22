@@ -1,0 +1,258 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { ApiError, approveReview, deleteRecording, downloadReview, getConfig, getJob, getJobs,
+  getRevisions, saveReview, startProcessing, uploadRecording, type BackendConfig, type Job } from '../api'
+import { getCaptureDraft, listPending, queueCaptureDraft, removeCaptureDraft, removePending,
+  saveCaptureDraft, type CaptureDraft, type PendingRecording } from '../offline'
+import { useRecorder } from './useRecorder'
+
+export function useWorkspace() {
+  const [online, setOnline] = useState(navigator.onLine)
+  const [connected, setConnected] = useState(false)
+  const [config, setConfig] = useState<BackendConfig | null>(null)
+  const [pending, setPending] = useState<PendingRecording[]>([])
+  const [jobs, setJobs] = useState<Job[]>([])
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [language, setLanguage] = useState('auto')
+  const [consent, setConsent] = useState(false)
+  const [message, setMessage] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [syncingNow, setSyncingNow] = useState(false)
+  const [localReady, setLocalReady] = useState(false)
+  const [capture, setCapture] = useState<CaptureDraft | null>(null)
+  const [draftSaved, setDraftSaved] = useState(false)
+  const [submitted, setSubmitted] = useState<{ id: string; name: string; durationSec: number | null } | null>(null)
+  const [original, setOriginal] = useState('')
+  const [english, setEnglish] = useState('')
+  const [reviewVersion, setReviewVersion] = useState<number | null>(null)
+  const [revision, setRevision] = useState<number | null>(null)
+  const [savedText, setSavedText] = useState({ original: '', english: '' })
+  const [exportRevision, setExportRevision] = useState<number | null>(null)
+  const [exportRevisions, setExportRevisions] = useState<number[]>([])
+  const syncing = useRef(false)
+  const syncAgain = useRef(false)
+  const sending = useRef(false)
+  const loadedReview = useRef<string | null>(null)
+  const handledRecording = useRef<unknown>(null)
+  const deletedIds = useRef(new Set<string>())
+  const player = useRef<HTMLAudioElement | null>(null)
+  const rec = useRecorder(config?.max_seconds, config?.max_bytes)
+
+  const refresh = useCallback(async () => {
+    setPending(await listPending())
+    if (!navigator.onLine) return
+    try {
+      const [configuration, updated] = await Promise.all([getConfig(), getJobs()])
+      setConnected(true); setConfig(configuration)
+      setJobs(updated.filter(job => !deletedIds.current.has(job.id)))
+    } catch (err) { setConnected(false); throw err }
+  }, [])
+
+  const sync = useCallback(async () => {
+    if (!navigator.onLine) return
+    if (syncing.current) { syncAgain.current = true; return }
+    syncing.current = true; setSyncingNow(true)
+    try {
+      do {
+      syncAgain.current = false
+      for (const item of await listPending()) {
+        try {
+          await uploadRecording(item.id, item.audio, item.name, item.language)
+          await removePending(item.id)
+          setMessage(`${item.name} uploaded. Transcription and English translation are being prepared.`)
+        } catch (err) {
+          if (err instanceof ApiError && err.status === 410) { await removePending(item.id); continue }
+          setMessage(`${item.name} is safely queued on this device. ${(err as Error).message}`)
+          break
+        }
+      }
+      await refresh()
+      } while (syncAgain.current && navigator.onLine)
+    } finally { syncing.current = false; setSyncingNow(false) }
+  }, [refresh])
+
+  useEffect(() => {
+    let active = true
+    getCaptureDraft().then(draft => {
+      if (!active || !draft) return
+      setCapture(draft); setLanguage(draft.language); setConsent(draft.consent); setDraftSaved(true)
+    }).catch(err => setMessage(`Device storage is unavailable: ${err.message}`)).finally(() => { if (active) setLocalReady(true) })
+    refresh().catch(() => undefined)
+    if (navigator.onLine) sync().catch(() => undefined)
+    const connected = () => { setOnline(true); sync().catch(() => undefined) }
+    const disconnected = () => { setOnline(false); setConnected(false) }
+    window.addEventListener('online', connected)
+    window.addEventListener('offline', disconnected)
+    const timer = window.setInterval(() => { if (navigator.onLine) refresh().catch(() => undefined) }, 4000)
+    return () => {
+      active = false; clearInterval(timer)
+      window.removeEventListener('online', connected); window.removeEventListener('offline', disconnected)
+    }
+  }, [refresh, sync])
+
+  useEffect(() => {
+    const selected = jobs.find(job => job.id === selectedId)
+    const key = selected ? `${selected.id}:${selected.current_revision ? 'reviewable' : selected.result ? 'partial' : 'pending'}` : null
+    if (selected && key !== loadedReview.current) {
+      const text = { original: selected.corrected_original ?? selected.result?.original_text ?? '',
+        english: selected.corrected_english ?? selected.result?.english_text ?? '' }
+      setOriginal(text.original); setEnglish(text.english); setSavedText(text)
+      setReviewVersion(selected.review_version ?? null); setRevision(selected.current_revision ?? null)
+      loadedReview.current = key
+    }
+  }, [selectedId, jobs])
+
+  async function rememberCapture(draft: CaptureDraft) {
+    setCapture(draft); setSubmitted(null); setDraftSaved(false)
+    try { await saveCaptureDraft(draft); setDraftSaved(true) }
+    catch (err) { setMessage(`Could not save this draft on the device. Keep this page open. ${(err as Error).message}`) }
+  }
+
+  useEffect(() => {
+    if (rec.state !== 'stopped' || !rec.recording || handledRecording.current === rec.recording) return
+    handledRecording.current = rec.recording
+    const recording = rec.recording
+    const extension = recording.mimeType.includes('mp4') ? 'm4a' : recording.mimeType.includes('ogg') ? 'ogg' : 'webm'
+    rememberCapture({ id: 'current', audio: recording.blob, name: `consultation-${new Date().toISOString().replace(/[:.]/g, '-')}.${extension}`,
+      language, consent, durationSec: recording.durationSec, source: 'recorded' })
+    // Snapshot language/consent when the recording finishes, once per recording.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rec.state, rec.recording])
+
+  async function chooseFile(file: File | undefined) {
+    if (!file || !consent || !localReady) return
+    if (!/\.(wav|mp3|mp4|mpeg|mpga|m4a|webm|ogg|flac)$/i.test(file.name)) { setMessage('Choose a supported audio file: WAV, MP3, MP4, M4A, WEBM, OGG or FLAC.'); return }
+    if (!file.size || file.size > (config?.max_bytes ?? 25_000_000)) { setMessage('Choose a nonempty recording up to 25 MB.'); return }
+    rec.reset()
+    await rememberCapture({ id: 'current', audio: file, name: file.name, language, consent, durationSec: null, source: 'uploaded' })
+  }
+
+  async function sendCapture() {
+    if (!capture || !draftSaved || !capture.consent || sending.current) return
+    if (capture.audio.size > (config?.max_bytes ?? 25_000_000)) { setMessage('Recording exceeds 25 MB. Keep a shorter recording.'); return }
+    sending.current = true; setBusy(true)
+    try {
+      const item: PendingRecording = { id: crypto.randomUUID(), audio: capture.audio, name: capture.name,
+        language: capture.language, createdAt: new Date().toISOString() }
+      await queueCaptureDraft(item)
+      setSubmitted({ id: item.id, name: item.name, durationSec: capture.durationSec }); setSelectedId(item.id)
+      setCapture(null); setDraftSaved(false); setConsent(false); rec.reset()
+      setPending(await listPending())
+      setMessage('Recording saved on this device and queued for transcription.')
+      if (navigator.onLine) await sync().catch(() => undefined)
+    } catch (err) { setMessage(`Could not queue the recording. ${(err as Error).message}`) }
+    finally { sending.current = false; setBusy(false) }
+  }
+
+  async function discardCapture() {
+    if (capture && !window.confirm('Discard this unsent recording draft from this device?')) return
+    try { await removeCaptureDraft(); setCapture(null); setDraftSaved(false); setConsent(false); rec.reset() }
+    catch (err) { setMessage((err as Error).message) }
+  }
+
+  const selected = jobs.find(job => job.id === selectedId)
+  const canReview = selected?.status === 'needs_review' || selected?.status === 'approved'
+  const dirty = original !== savedText.original || english !== savedText.english
+  const stale = !!canReview && selected?.review_version !== reviewVersion
+  const deleting = selected?.status === 'deleting' || selected?.status === 'cleanup_failed'
+
+  useEffect(() => {
+    if (!dirty && !['starting', 'recording', 'paused'].includes(rec.state) && (!capture || draftSaved)) return
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = '' }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [dirty, rec.state, capture, draftSaved])
+
+  function selectJob(id: string | null) {
+    if (id !== selectedId && dirty && !window.confirm('Discard unsaved transcript edits and switch recordings? Saved revisions will remain.')) return false
+    if (id !== selectedId) loadedReview.current = null
+    setSelectedId(id)
+    return true
+  }
+
+  async function reloadReview() {
+    if (!selected) return
+    if (dirty && !window.confirm('Replace your local edits with the latest saved text?')) return
+    setBusy(true)
+    try {
+      const updated = await getJob(selected.id)
+      setJobs(items => items.map(item => item.id === updated.id ? updated : item))
+      const text = { original: updated.corrected_original ?? '', english: updated.corrected_english ?? '' }
+      setOriginal(text.original); setEnglish(text.english); setSavedText(text)
+      setReviewVersion(updated.review_version ?? null); setRevision(updated.current_revision ?? null)
+      setMessage('Latest saved revision loaded.')
+    } catch (err) { setMessage((err as Error).message) }
+    finally { setBusy(false) }
+  }
+
+  async function save(approved: boolean) {
+    if (!selected || stale || reviewVersion === null || revision === null || (approved && dirty)) return
+    setBusy(true)
+    try {
+      const updated = approved ? await approveReview(selected.id, revision, reviewVersion) : await saveReview(selected.id, original, english, reviewVersion)
+      setJobs(items => items.map(item => item.id === updated.id ? updated : item))
+      setReviewVersion(updated.review_version ?? null); setRevision(updated.current_revision ?? null)
+      setSavedText({ original: updated.corrected_original ?? '', english: updated.corrected_english ?? '' })
+      setMessage(approved ? `Revision ${updated.current_revision} approved.` : updated.status === 'approved' ?
+        'Text unchanged; the existing approval is retained.' : `Draft revision ${updated.current_revision} saved.`)
+    } catch (err) { setMessage((err as Error).message) }
+    finally { setBusy(false) }
+  }
+
+  useEffect(() => { setExportRevision(revision) }, [selectedId, revision])
+  useEffect(() => {
+    let active = true
+    setExportRevisions([])
+    if (selectedId && selected?.current_revision && !deleting) getRevisions(selectedId).then(history => {
+      if (active) setExportRevisions(history.revisions.map(item => item.revision))
+    }).catch(() => undefined)
+    return () => { active = false }
+  }, [selectedId, selected?.current_revision, deleting])
+
+  async function download(format: 'txt' | 'html') {
+    if (!selected || exportRevision === null || reviewVersion === null || dirty || stale) return
+    setBusy(true)
+    try {
+      const file = await downloadReview(selected.id, exportRevision, reviewVersion, format)
+      const url = URL.createObjectURL(file.blob)
+      const anchor = document.createElement('a')
+      anchor.href = url; anchor.download = file.filename; document.body.appendChild(anchor); anchor.click(); anchor.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+      setMessage(`Saved revision ${exportRevision} downloaded with its review status.`)
+    } catch (err) { setMessage((err as Error).message) }
+    finally { setBusy(false) }
+  }
+
+  async function removeRecording() {
+    if (!selected || busy || (!deleting && (dirty || stale))) return
+    if (!window.confirm(`Delete "${selected.filename}" from this server, including audio, transcripts, revisions and model results? This cannot be undone. Downloaded copies are not removed.`)) return
+    setBusy(true)
+    try {
+      player.current?.pause(); player.current?.removeAttribute('src'); player.current?.load()
+      await deleteRecording(selected.id, reviewVersion)
+      deletedIds.current.add(selected.id); setJobs(items => items.filter(item => item.id !== selected.id))
+      setSelectedId(null); loadedReview.current = null
+      setOriginal(''); setEnglish(''); setSavedText({ original: '', english: '' })
+      setReviewVersion(null); setRevision(null); setExportRevision(null)
+      if (submitted?.id === selected.id) setSubmitted(null)
+      await removePending(selected.id).catch(() => undefined)
+      setMessage('Recording and its server audio, transcripts and revision history deleted.')
+    } catch (err) { setMessage((err as Error).message) }
+    finally { setBusy(false); await refresh().catch(() => undefined) }
+  }
+
+  async function retry() {
+    if (!selected || busy) return
+    setBusy(true)
+    try { await startProcessing(selected.id); await refresh() }
+    catch (err) { setMessage((err as Error).message) }
+    finally { setBusy(false) }
+  }
+
+  return { online, connected, config, pending, jobs, selected, selectedId, selectJob,
+    language, setLanguage, consent, setConsent, message, setMessage, busy, syncingNow, localReady,
+    capture, draftSaved, submitted, setSubmitted, rec, chooseFile, sendCapture, discardCapture,
+    original, setOriginal, english, setEnglish, reviewVersion, revision, dirty, stale, deleting, canReview,
+    exportRevision, setExportRevision, exportRevisions, player, refresh, sync, reloadReview, save, download, removeRecording, retry }
+}
+
+export type Workspace = ReturnType<typeof useWorkspace>

@@ -15,18 +15,13 @@ import httpx
 import numpy as np
 
 from whisper_service.engine import decode_audio
+from .errors import ProviderError
 
 MODEL = "gemini-3.8-flash"
 FALLBACK_MODELS = (MODEL, "gemini-3.7-flash", "gemini-3.5-flash")
 RETRIES_PER_MODEL = 3
 BASE = "https://generativelanguage.googleapis.com"
 INLINE_LIMIT = 14_000_000  # base64 expansion remains under the 20 MB inline request limit.
-
-
-class ProviderError(Exception):
-    def __init__(self, message, status_code=None):
-        super().__init__(message)
-        self.status_code = status_code
 
 
 def extract_output_text(document):

@@ -1,229 +1,198 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { getConfig, getJobs, saveReview, startProcessing, uploadRecording, type Job } from './api'
-import { listPending, removePending, savePending, type PendingRecording } from './offline'
+import { useEffect, useRef, useState } from 'react'
+import { AppShell } from './components/AppShell'
+import { Icon } from './components/Icon'
+import { useWorkspace, type Workspace } from './hooks/useWorkspace'
+import type { Job } from './api'
 
-const languages = [
-  { value: 'ur', label: 'Urdu' },
-  { value: 'pa', label: 'Pakistani Punjabi' },
-  { value: 'en', label: 'English' },
-]
+const labels: Record<string, string> = { awaiting_provider: 'Awaiting setup', queued: 'Queued', processing: 'Processing',
+  needs_review: 'Awaiting review', approved: 'Approved', failed: 'Needs attention', cleanup_failed: 'Cleanup needed', deleting: 'Deleting' }
+const stageLabels: Record<string, string> = { queued: 'Waiting to process', starting: 'Preparing recording',
+  transcribing: 'Transcribing the conversation', translating: 'Preparing English translation', complete: 'Transcript ready' }
+const languages = [{ value: 'auto', label: 'Auto' }, { value: 'ur', label: 'Urdu' }, { value: 'pa', label: 'Punjabi' }, { value: 'en', label: 'English' }]
+
+function clock(seconds: number | null | undefined) {
+  if (seconds == null || !Number.isFinite(seconds)) return '--:--'
+  const total = Math.max(0, Math.floor(seconds))
+  return `${Math.floor(total / 60).toString().padStart(2, '0')}:${(total % 60).toString().padStart(2, '0')}`
+}
+function modelName(value?: string) {
+  return value === 'gpt-4o-transcribe' ? 'GPT-4o Transcribe' : value === 'gpt-4.1-mini' ? 'GPT-4.1 mini' : value || 'Awaiting backend'
+}
+function Status({ job }: { job: Job }) {
+  const color = job.status === 'approved' ? 'ok' : job.status === 'needs_review' ? 'paused' :
+    ['failed', 'cleanup_failed'].includes(job.status) ? 'rec-on' : ['queued', 'processing'].includes(job.status) ? 'info' : 'idle'
+  return <span className={`state ${color}`}>{job.status === 'approved' && <Icon name="checkCircle" size={14} />}{labels[job.status] ?? job.status}</span>
+}
 
 export default function App() {
-  const [online, setOnline] = useState(navigator.onLine)
-  const [configured, setConfigured] = useState(false)
-  const [pending, setPending] = useState<PendingRecording[]>([])
-  const [jobs, setJobs] = useState<Job[]>([])
-  const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [language, setLanguage] = useState('ur')
-  const [message, setMessage] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [recording, setRecording] = useState(false)
-  const [original, setOriginal] = useState('')
-  const [english, setEnglish] = useState('')
-  const recorder = useRef<MediaRecorder | null>(null)
-  const syncing = useRef(false)
-  const loadedReview = useRef<string | null>(null)
+  const w = useWorkspace()
+  const [view, setView] = useState<'consultations' | 'reviews'>(window.location.hash === '#reviews' ? 'reviews' : 'consultations')
+  const [search, setSearch] = useState('')
+  const active = ['starting', 'recording', 'paused'].includes(w.rec.state)
+  const reviewCount = w.jobs.filter(job => job.status === 'needs_review').length
+  const recordings = w.jobs.filter(job => job.filename.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()))
 
-  const refresh = useCallback(async () => {
-    setPending(await listPending())
-    if (navigator.onLine) {
-      const [config, updatedJobs] = await Promise.all([getConfig(), getJobs()])
-      setConfigured(config.configured)
-      setJobs(updatedJobs)
-    }
-  }, [])
-
-  const sync = useCallback(async () => {
-    if (syncing.current || !navigator.onLine) return
-    syncing.current = true
-    try {
-      const items = await listPending()
-      for (const item of items) {
-        try {
-          await uploadRecording(item.id, item.audio, item.name, item.language)
-          await removePending(item.id)
-          setMessage(`${item.name} reached the server. Processing may continue afterward.`)
-        } catch (error) {
-          setMessage(`${item.name} remains on this device: ${(error as Error).message}`)
-          break
-        }
-      }
-      await refresh()
-    } finally {
-      syncing.current = false
-    }
-  }, [refresh])
-
-  useEffect(() => {
-    refresh().catch(error => setMessage(`Local data could not be opened: ${error.message}`))
-    if (navigator.onLine) sync().catch(error => setMessage(error.message))
-    const connected = () => { setOnline(true); sync().catch(error => setMessage(error.message)) }
-    const disconnected = () => setOnline(false)
-    window.addEventListener('online', connected)
-    window.addEventListener('offline', disconnected)
-    const timer = window.setInterval(() => {
-      if (navigator.onLine) getJobs().then(setJobs).catch(() => undefined)
-    }, 5000)
-    return () => {
-      window.removeEventListener('online', connected)
-      window.removeEventListener('offline', disconnected)
-      window.clearInterval(timer)
-    }
-  }, [refresh, sync])
-
-  useEffect(() => {
-    const selected = jobs.find(job => job.id === selectedId)
-    const key = selected ? `${selected.id}:${selected.result ? 'ready' : 'pending'}` : null
-    if (selected && key !== loadedReview.current) {
-      setOriginal(selected.corrected_original ?? selected.result?.original_text ?? '')
-      setEnglish(selected.corrected_english ?? selected.result?.english_text ?? '')
-      loadedReview.current = key
-    }
-  }, [selectedId, jobs])
-
-  async function queueAudio(audio: Blob, name: string) {
-    if (audio.size > 25_000_000) throw new Error('Recording exceeds the 25 MB prototype limit.')
-    const item: PendingRecording = { id: crypto.randomUUID(), name, language,
-      createdAt: new Date().toISOString(), audio }
-    await savePending(item)
-    setPending(await listPending())
-    setMessage(`${name} is saved on this device and awaiting upload.`)
-    if (navigator.onLine) await sync()
+  function navigate(next: 'consultations' | 'reviews') {
+    if (w.busy || active) return
+    if (next !== view && w.dirty) { w.setMessage('Save or reload your transcript edits before leaving this review.'); return }
+    setView(next); window.history.replaceState(null, '', `#${next}`)
   }
+  function select(job: Job) { if (w.selectJob(job.id)) navigate('reviews') }
+  const refresh = () => w.refresh().catch(() => w.setMessage('Could not reach the backend. Device recordings remain saved; check that the backend is running.'))
 
-  async function onFile(file: File | undefined) {
-    if (!file) return
-    try { await queueAudio(file, file.name) }
-    catch (error) { setMessage((error as Error).message) }
-  }
+  return <AppShell view={view} onNavigate={navigate} reviewCount={reviewCount} connected={w.connected} offline={!w.online}
+    search={search} setSearch={setSearch} refresh={refresh} disabled={w.busy || active}>
+    <div className="hd"><div><h1>{view === 'consultations' ? 'Consultation' : 'Transcript review'}</h1>
+      <p className="page-subtitle">{view === 'consultations' ? 'Record or upload a conversation, then review the transcript.' : 'Listen, make corrections and approve the saved revision.'}</p></div>
+      <div className="sp" /><div className="pbar"><span className="sel"><Icon name={view === 'consultations' ? 'mic' : 'clipboard'} size={18} color="#64748B" />
+        {view === 'consultations' ? 'Urdu · Punjabi · English' : `${reviewCount} awaiting review`}</span></div></div>
 
-  async function startRecording() {
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
-      const preferred = ['audio/webm;codecs=opus', 'audio/mp4']
-        .find(type => MediaRecorder.isTypeSupported(type))
-      const media = new MediaRecorder(stream, preferred ? { mimeType: preferred } : undefined)
-      const chunks: BlobPart[] = []
-      media.ondataavailable = event => { if (event.data.size) chunks.push(event.data) }
-      media.onstop = () => {
-        stream.getTracks().forEach(track => track.stop())
-        const blob = new Blob(chunks, { type: media.mimeType })
-        const extension = media.mimeType.includes('mp4') ? '.m4a' : media.mimeType.includes('ogg') ? '.ogg' : '.webm'
-        queueAudio(blob, `recording-${new Date().toISOString().replace(/[:.]/g, '-')}${extension}`)
-          .catch(error => setMessage(error.message))
-      }
-      recorder.current = media
-      media.start(1000)
-      setRecording(true)
-      setMessage('Recording on this device. Stop to save it.')
-    } catch (error) {
-      setMessage(`Microphone unavailable: ${(error as Error).message}`)
-    }
-  }
+    {w.message && <div className="banner notice" role="status"><Icon name="alert" size={18} /><span>{w.message}</span>
+      <button className="dismiss" onClick={() => w.setMessage('')} aria-label="Dismiss message"><Icon name="x" size={17} /></button></div>}
+    {!w.online && <div className="banner offline-banner"><Icon name="alert" size={18} />You are offline. Completed recordings can be saved on this device and sent when connected.</div>}
+    {w.connected && !w.config?.configured && <div className="banner warning"><Icon name="alert" size={18} />The backend is connected, but its API key needs configuration before transcription can begin.</div>}
+    {w.config?.storage_warnings?.map(warning => <div className="banner warning" key={warning}><Icon name="alert" size={18} />{warning}</div>)}
 
-  function stopRecording() {
-    recorder.current?.stop()
-    recorder.current = null
-    setRecording(false)
-  }
-
-  const selected = jobs.find(job => job.id === selectedId)
-  const canReview = selected?.status === 'needs_review' || selected?.status === 'approved'
-
-  async function save(approved: boolean) {
-    if (!selected) return
-    setBusy(true)
-    try {
-      const updated = await saveReview(selected.id, original, english, approved)
-      setJobs(items => items.map(item => item.id === updated.id ? updated : item))
-      setMessage(approved ? 'Review approved and saved.' : 'Corrections saved as a draft.')
-    } catch (error) { setMessage((error as Error).message) }
-    finally { setBusy(false) }
-  }
-
-  return <div className="app-shell">
-    <header className="topbar">
-      <div className="brand"><span className="brand-mark">✦</span><div><strong>PulsePak</strong><small>Doctor workspace</small></div></div>
-      <span className={`connection ${online ? 'connected' : 'disconnected'}`}>{online ? 'Online' : 'Offline'}</span>
-    </header>
-    <main>
-      <section className="intro">
-        <div><span className="eyebrow">Consultation transcription</span><h1>Record, review, and approve.</h1>
-          <p>Capture a consultation here or upload an audio file. Recordings made without internet stay on this device until they reach the server.</p></div>
-        <div className="model-badge"><span>Processing model</span><strong>Gemini 3.8 Flash</strong><small>{configured ? '3.7 and 3.5 Flash available as fallbacks' : 'Awaiting backend API key'}</small></div>
-      </section>
-
-      {message && <div className="notice" role="status">{message}<button onClick={() => setMessage('')} aria-label="Dismiss">×</button></div>}
-
-      <div className="grid">
-        <section className="card capture">
-          <div className="section-heading"><div><span className="eyebrow">01 · Capture</span><h2>New recording</h2></div></div>
-          <label className="field">Spoken language
-            <select value={language} onChange={event => setLanguage(event.target.value)}>
-              {languages.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
-            </select>
-          </label>
-          <label className="upload-zone"> <span className="upload-icon">↑</span><strong>Choose an audio file</strong><small>WAV, MP3, M4A, WEBM and other supported audio · up to 25 MB</small>
-            <input type="file" accept="audio/*,.mpeg,.mpga" onChange={event => { onFile(event.target.files?.[0]); event.target.value = '' }} />
-          </label>
-          <div className="record-actions"><span>Or use your microphone</span>
-            {recording ? <button className="danger" onClick={stopRecording}>■ Stop & save</button> :
-              <button className="primary" onClick={startRecording}>● Start recording</button>}
+    <div className="ws">
+      <div className="col">
+        <RecordingDetails w={w} />
+        <div className="card library"><div className="panel-heading"><h2>Saved recordings <span className="count">{w.jobs.length}</span></h2>
+          <button className="link" onClick={refresh} disabled={w.busy}>Refresh</button></div>
+          <div className="recording-list">
+            {recordings.length === 0 ? <div className="empty compact"><Icon name="file" size={27} /><p>{search ? 'No recordings match your search.' : 'Your uploaded recordings will appear here.'}</p></div> : recordings.map(job =>
+              <button className={`recording-row ${w.selectedId === job.id ? 'selected' : ''}`} key={job.id} disabled={w.busy || active} onClick={() => select(job)}>
+                <div className="recording-icon"><Icon name="file" size={19} /></div><div className="recording-info"><b title={job.filename}>{job.filename}</b>
+                  <small>{clock(job.audio_seconds)} · {job.created_at ? new Date(job.created_at).toLocaleDateString() : 'Saved recording'}</small><span className={`row-status status-${job.status}`}>{labels[job.status] ?? job.status}</span></div>
+                <Icon name="arrowRight" size={16} color="#94A3B8" /></button>)}
           </div>
-          <div className="pending-block"><div className="subheading"><h3>Pending on this device</h3><button onClick={() => sync().catch(error => setMessage(error.message))} disabled={!online || pending.length === 0}>Sync now</button></div>
-            {pending.length === 0 ? <p className="muted">No recordings waiting to upload.</p> : pending.map(item =>
-              <div className="pending-item" key={item.id}><span>◌</span><div><strong>{item.name}</strong><small>{new Date(item.createdAt).toLocaleString()} · {(item.audio.size / 1048576).toFixed(1)} MB</small></div><em>Pending upload</em></div>)}
-          </div>
-        </section>
-
-        <section className="card jobs">
-          <div className="section-heading"><div><span className="eyebrow">02 · Queue</span><h2>Consultations</h2></div><button className="text-button" onClick={() => refresh().catch(error => setMessage(error.message))}>Refresh ↻</button></div>
-          {!online && <p className="muted">Connect to see server jobs and results.</p>}
-          {jobs.length === 0 && online && <div className="empty">Uploaded recordings will appear here.</div>}
-          <div className="job-list">{jobs.map(job => <button className={`job-row ${selectedId === job.id ? 'selected' : ''}`} key={job.id} onClick={() => setSelectedId(job.id)}>
-            <span className="job-icon">♫</span><span className="job-info"><strong>{job.filename}</strong><small>{Math.round(job.audio_seconds)} sec · {job.language || 'Auto language'}</small></span>
-            <span className={`status status-${job.status}`}>{job.status.replaceAll('_', ' ')}</span>
-          </button>)}</div>
-        </section>
+        </div>
+        <div className="card pending-card"><div className="panel-heading"><h2>On this device <span className="count">{w.pending.length}</span></h2>
+          <button className="link" disabled={!w.online || w.syncingNow || !w.pending.length} onClick={() => w.sync().catch(() => w.setMessage('Sync could not finish. Your device recordings are retained.'))}>{w.syncingNow ? 'Syncing…' : 'Sync now'}</button></div>
+          {!w.pending.length ? <p className="mut small">No recordings waiting to upload.</p> : w.pending.map(item => <div className="pending-item" key={item.id}><Icon name="upload" size={18} color="#92400E" />
+            <div><b>{item.name}</b><small>Saved locally · {(item.audio.size / 1_000_000).toFixed(1)} MB</small></div></div>)}
+        </div>
       </div>
+      <div className="col">
+        {view === 'consultations' ? <CapturePanel w={w} openReview={() => navigate('reviews')} /> : <ReviewPanel w={w} />}
+        <div className="workspace-note"><Icon name="checkCircle" size={17} /><span>Review both transcripts against the recording before approval. Your saved revisions remain available.</span></div>
+      </div>
+    </div>
+  </AppShell>
+}
 
-      <section className="card review">
-        <div className="section-heading"><div><span className="eyebrow">03 · Review</span><h2>{selected ? selected.filename : 'Select a consultation'}</h2></div>{selected && <span className="review-state">{selected.status.replaceAll('_', ' ')}</span>}</div>
-        {!selected ? <div className="empty">Choose a consultation above to listen and review its result.</div> : <>
-          <audio controls src={`/api/jobs/${selected.id}/audio`} className="player" />
-          {selected.result?.model && <p className="muted">Processed by {selected.result.model}.</p>}
-          {selected.result && <section className="speaker-analysis">
-            <h3>AI speaker and role guesses</h3>
-            <p className="muted">Unverified model inference. Compare these labels with what you know about the conversation.</p>
-            {selected.result.speaker_roles?.length ? <ul className="speaker-roles">
-              {selected.result.speaker_roles.map(item => <li key={item.speaker_id}>
-                <strong>{item.speaker_id}: {item.role}</strong>
-                {item.evidence && <span>{item.evidence}</span>}
-              </li>)}
-            </ul> : <p className="muted">The model did not return speaker role guesses for this result.</p>}
-            {selected.result.speaker_turns?.length ? <details>
-              <summary>Inspect detected speaker turns ({selected.result.speaker_turns.length})</summary>
-              <ol className="speaker-turns">{selected.result.speaker_turns.map((item, index) => <li key={`${item.speaker_id}-${index}`}>
-                <strong>{item.speaker_id}</strong><span>{item.text}</span>
-              </li>)}</ol>
-            </details> : null}
-          </section>}
-          {selected.error && <p className="error">{selected.error}</p>}
-          {selected.status === 'failed' && configured && <div className="callout">The recording is still saved on the server.
-            <button className="primary" onClick={() => startProcessing(selected.id).then(refresh).catch(error => setMessage(error.message))}>Retry processing</button>
-          </div>}
-          {selected.status === 'awaiting_provider' && <div className="callout">The recording is safely on the server. Configure the backend API key to process it.
-            {configured && <button className="primary" onClick={() => startProcessing(selected.id).then(refresh).catch(error => setMessage(error.message))}>Process now</button>}
-          </div>}
-          {canReview ? <><div className="transcript-grid"><label>Original transcript<textarea value={original} onChange={event => setOriginal(event.target.value)} rows={9} /></label>
-            <label>English translation<textarea value={english} onChange={event => setEnglish(event.target.value)} rows={9} /></label></div>
-            <p className="muted">Model output is a draft. Listen to the audio and correct both fields before approval. Timestamps and speaker labels will follow the doctor's agreed format.</p>
-            <div className="review-actions"><button onClick={() => save(false)} disabled={busy}>Save draft</button><button className="primary" onClick={() => save(true)} disabled={busy}>Approve result</button>
-              <a className="download" href={`/api/jobs/${selected.id}/export.txt`} download>Download text ↓</a></div></> :
-            selected.status !== 'awaiting_provider' && <p className="muted">Result is not ready yet. This page checks for updates automatically.</p>}
-        </>}
-      </section>
-      <p className="footnote">Development workspace · Use permitted test audio while patient consent, access, and retention rules are being finalized.</p>
-    </main>
+function RecordingDetails({ w }: { w: Workspace }) {
+  const job = w.selected
+  return <div className="card"><div className="pc"><div className="pch"><div className="av"><Icon name="mic" size={23} /></div>
+    <div className="detail-heading"><b>{job ? 'Recording details' : 'Consultation workspace'}</b><small>{job ? 'Saved on this server' : 'A new conversation starts here'}</small></div></div>
+    {job ? <><p className="detail-filename">{job.filename}</p><Status job={job} /><div className="kv"><span>Duration</span><span>{clock(job.audio_seconds)}</span>
+      <span>Language</span><span>{languages.find(item => item.value === job.language)?.label ?? 'Automatic'}</span>
+      <span>Revision</span><span>{job.current_revision ? `Revision ${job.current_revision}` : 'Not ready yet'}</span>
+      <span>Audio</span><span>{job.audio_available === false ? 'Unavailable' : 'Available'}</span></div></> :
+      <p className="mut detail-description">Capture a consultation or choose an existing recording. Original-language and English transcripts stay together for review.</p>}
+    <div className="box"><h4>Transcription</h4><p>{modelName(w.config?.model)}</p><small className="mut">Original Urdu, Punjabi and English speech</small></div>
+    <div className="box"><h4>English translation</h4><p>{modelName(w.config?.translation_model)}</p><small className="mut">A faithful transcript, ready for your review</small></div>
+    <p className="retention-note">Recordings stay on the server until you explicitly delete them.</p>
+  </div></div>
+}
+
+export function CapturePanel({ w, openReview }: { w: Workspace; openReview: () => void }) {
+  const [over, setOver] = useState(false)
+  const active = w.rec.state === 'recording' || w.rec.state === 'paused'
+  const locked = active || w.rec.state === 'starting' || w.busy || !w.localReady
+  const canCapture = w.consent && !locked
+  const sent = w.submitted && w.jobs.find(job => job.id === w.submitted?.id)
+  if (w.capture) return <div className="card"><div className="rec"><span className="state idle">{w.capture.source === 'recorded' ? 'Recording finished' : 'File selected'}</span>
+    <CapturePreview audio={w.capture.audio} name={w.capture.name} duration={w.capture.durationSec} />
+    <p className="mut small">{w.draftSaved ? 'Draft saved on this device. It has not been sent for transcription.' : 'Saving the draft on this device…'}</p>
+    <div className="row-btns"><button className="btn s" disabled={w.busy} onClick={w.discardCapture}><Icon name="rotate" size={18} />Discard and start again</button>
+      <button className="btn p" disabled={w.busy || !w.draftSaved} onClick={w.sendCapture}>{w.busy ? 'Saving…' : w.online ? 'Send for transcription' : 'Queue for transcription'}<Icon name="arrowRight" size={18} /></button></div>
+    <p className="mut small">Sending uses your backend API account. Transcription begins after the recording reaches the server.</p>
+  </div></div>
+  if (w.submitted && !active) return <div className="card"><div className="rec submitted">
+    {sent ? <Status job={sent} /> : <span className="state paused">Saved on this device</span>}
+    <div className="timer">{clock(sent ? sent.audio_seconds : w.submitted.durationSec)}</div>
+    <div className="filebox"><Icon name="file" color="#1B609F" /><div><b>{w.submitted.name}</b><small>{sent ? stageLabels[sent.processing_stage ?? ''] ?? labels[sent.status] : 'Waiting for upload / sync'}</small></div></div>
+    {sent && ['queued', 'processing'].includes(sent.status) && <div className="progress indeterminate" role="progressbar" aria-label={stageLabels[sent.processing_stage ?? ''] ?? 'Processing'}><i /></div>}
+    {sent?.error && <div className="banner bad"><Icon name="alert" />{sent.error}</div>}
+    <div className="row-btns"><button className="btn s" disabled={w.busy} onClick={() => w.setSubmitted(null)}><Icon name="mic" size={18} />New recording</button>
+      {sent && <button className="btn p" onClick={openReview} disabled={w.busy}>Open in Reviews<Icon name="arrowRight" size={18} /></button>}</div>
+  </div></div>
+  return <div className="card"><div className="rec" style={{ paddingTop: 36 }}>
+    <span className={`state ${w.rec.state === 'recording' ? 'rec-on' : w.rec.state === 'paused' ? 'paused' : 'idle'}`}>
+      {w.rec.state === 'recording' && <span className="dot" />}{w.rec.state === 'recording' ? 'Recording' : w.rec.state === 'paused' ? 'Paused' : w.rec.state === 'starting' ? 'Opening microphone…' : 'Ready to record'}</span>
+    <div className={`timer ${active ? '' : 'dim'}`}>{clock(w.rec.elapsed)}</div>
+    {active && <div className="wave" aria-hidden="true">{w.rec.levels.map((level, index) => <i key={index} style={{ height: `${Math.round(8 + level * 48)}px`, opacity: w.rec.state === 'paused' ? .3 : .45 + index % 3 * .2 }} />)}</div>}
+    <div className="ctrls">{!active ? <button className="cb" onClick={w.rec.start} disabled={!canCapture}>
+      <span className="circ start"><Icon name="mic" size={36} color="#fff" /></span><span className="cb-l blue">Start recording</span></button> : <>
+      <button className="cb" onClick={w.rec.state === 'recording' ? w.rec.pause : w.rec.resume}><span className="circ ghostc"><Icon name={w.rec.state === 'recording' ? 'pause' : 'play'} size={24} /></span>{w.rec.state === 'recording' ? 'Pause' : 'Resume'}</button>
+      <button className="cb" onClick={w.rec.stop}><span className="circ stopc"><Icon name="stop" size={30} color="#fff" /></span><span className="cb-l red">Stop and finish</span></button></>}</div>
+    {w.rec.error && <div className="banner bad"><Icon name="alert" />{w.rec.error}</div>}
+    <div className="opts"><div><div className="lab">Language context</div><div className="chips">{languages.map(item => <button key={item.value}
+      className={`chip ${w.language === item.value ? 'on' : ''}`} disabled={locked} aria-pressed={w.language === item.value} onClick={() => w.setLanguage(item.value)}>{item.label}</button>)}</div>
+      <p className="option-note">Mixed-language speech is detected automatically.</p></div>
+      <div><div className="lab">Consent</div><label className="consent"><input type="checkbox" checked={w.consent} disabled={locked} onChange={event => w.setConsent(event.target.checked)} />
+        <span className={`cbx ${w.consent ? 'on' : ''}`}>{w.consent && <Icon name="check" size={12} color="#fff" stroke={3.5} />}</span>Patient agreed to recording</label></div></div>
+    {!active && <div className={`drop ${over ? 'over' : ''} ${canCapture ? '' : 'off'}`} onDragOver={event => { event.preventDefault(); if (canCapture) setOver(true) }}
+      onDragLeave={() => setOver(false)} onDrop={event => { event.preventDefault(); setOver(false); if (canCapture) w.chooseFile(event.dataTransfer.files[0]) }}>
+      <span className="circ up"><Icon name="upload" size={20} color="#1B609F" /></span><div><b>Or upload a recording</b><small>WAV, MP3, M4A, WEBM & more · up to 25 MB</small></div>
+      <label className={`browse btn s ${canCapture ? '' : 'disabled'}`}><span>Browse</span><input aria-label="Choose an audio file" type="file" disabled={!canCapture}
+        accept="audio/*,.mp4,.mpeg,.mpga,.flac" onChange={event => { w.chooseFile(event.target.files?.[0]); event.target.value = '' }} /></label></div>}
+    {!w.consent && !active && <p className="mut small consent-hint">Confirm recording consent to enable the microphone or upload.</p>}
+  </div></div>
+}
+
+function CapturePreview({ audio, name, duration }: { audio: Blob; name: string; duration: number | null }) {
+  const [url, setUrl] = useState<string>()
+  const [seconds, setSeconds] = useState(duration)
+  useEffect(() => {
+    const next = URL.createObjectURL(audio)
+    setUrl(next)
+    return () => URL.revokeObjectURL(next)
+  }, [audio])
+  useEffect(() => { setSeconds(duration) }, [duration])
+  return <><div className="timer">{clock(seconds)}</div><div className="filebox"><Icon name="file" size={20} color="#1B609F" /><div className="file-info"><b>{name}</b><small>{(audio.size / 1_000_000).toFixed(1)} MB</small></div>
+    <audio controls src={url} aria-label="Preview selected audio" onLoadedMetadata={event => { if (Number.isFinite(event.currentTarget.duration)) setSeconds(event.currentTarget.duration) }} /></div></>
+}
+
+export function ReviewPanel({ w }: { w: Workspace }) {
+  const job = w.selected
+  const first = useRef<HTMLTextAreaElement | null>(null)
+  const [focus, setFocus] = useState<'both' | 'source' | 'english'>('both')
+  if (!job) return <div className="card review-empty"><div className="empty-icon"><Icon name="clipboard" size={34} /></div><h2>Select a recording to review</h2><p>Choose a saved recording from the list. The original transcript and English translation will appear here.</p></div>
+  return <div className="card review-panel"><div className="review-heading"><div><h2>Conversation transcript</h2><p className="mut small">{job.filename}</p></div><Status job={job} /></div>
+    {job.audio_available !== false && !w.deleting ? <audio key={job.id} ref={w.player} controls className="player" src={`/api/jobs/${job.id}/audio`} aria-label="Play consultation recording" /> :
+      <div className="banner warning"><Icon name="alert" size={18} />{w.deleting ? 'Deletion requested. Finish cleanup using the action below.' : 'Audio is unavailable. Saved transcripts and exports remain accessible.'}</div>}
+    {(job.error || job.deletion?.error) && <div className="banner bad"><Icon name="alert" size={18} />{job.deletion?.error ?? job.error}</div>}
+    {job.review_notice && <div className="banner warning"><Icon name="alert" size={18} />{job.review_notice}</div>}
+    {['queued', 'processing'].includes(job.status) && <div className="processing-state"><span className="state info">{stageLabels[job.processing_stage ?? ''] ?? 'Preparing transcript'}</span>
+      <div className="progress indeterminate" role="progressbar" aria-label="Transcript processing"><i /></div><p className="mut small">This page updates automatically. Your recording is saved.</p></div>}
+    {['failed', 'awaiting_provider'].includes(job.status) && <div className="retry-row"><p className="mut small">{job.result?.original_text ? 'The source transcript is retained. Retry processing to finish the remaining stage.' : 'The recording is retained for an explicit processing retry.'}</p>
+      <button className="btn s" disabled={w.busy || !w.config?.configured || job.audio_available === false} onClick={w.retry}><Icon name="rotate" size={17} />{job.status === 'failed' ? 'Retry processing' : 'Process recording'}</button></div>}
+    {(w.canReview || !!job.result?.original_text) && !w.deleting && <>
+      <div className="transcript-toolbar"><div className="tabs" aria-label="Transcript display">{(['both', 'source', 'english'] as const).map(item =>
+        <button key={item} className={focus === item ? 'on' : ''} aria-pressed={focus === item} onClick={() => setFocus(item)}>{item === 'both' ? 'Both transcripts' : item === 'source' ? 'Original' : 'English'}</button>)}</div>
+        <span className="mut small">{w.revision ? `Revision ${w.revision}` : 'Partial result'}</span></div>
+      <div className={`transcript-grid ${focus !== 'both' ? 'single' : ''}`}>
+        {focus !== 'english' && <label className="transcript-field"><span>Original transcript <small>Urdu / Punjabi / English</small></span><textarea ref={first} dir="auto" aria-label="Original transcript"
+          value={w.original} disabled={!w.canReview || w.busy} onChange={event => w.setOriginal(event.target.value)} placeholder="The original transcript will appear here." /></label>}
+        {focus !== 'source' && <label className="transcript-field"><span>English translation <small>Full conversation</small></span><textarea dir="ltr" aria-label="English translation"
+          value={w.english} disabled={!w.canReview || w.busy} onChange={event => w.setEnglish(event.target.value)} placeholder="The English translation will appear here." /></label>}
+      </div>
+    </>}
+    {w.canReview && <><div className="review-context"><span className={w.dirty ? 'unsaved' : ''}>{w.dirty ? 'Unsaved changes' : `Saved revision ${w.revision}`}</span>
+      <span>{job.approved_revision ? `Approved revision ${job.approved_revision}` : 'Awaiting approval'}</span></div>
+      {w.stale && <div className="banner warning"><Icon name="alert" />A newer review is saved in another session. Your edits are retained; compare before reloading.</div>}
+      <div className="review-actions"><button className="btn s" disabled={w.busy || w.stale || w.reviewVersion === null} onClick={() => w.save(false)}><Icon name="file" size={17} />Save draft</button>
+        <button className="btn p" disabled={w.busy || w.dirty || w.stale || w.revision === null} onClick={() => w.save(true)}><Icon name="checkCircle" size={18} />Approve saved revision</button>
+        <button className="link reload" onClick={w.reloadReview} disabled={w.busy}>Reload saved text</button></div>
+      <p className="mut small review-help">Save edits before approving or exporting. Editing an approved transcript creates a new draft.</p>
+      <section className="export-section"><div><h3>Export transcript</h3><p className="mut small">Downloads include the saved revision and its review status.</p></div>
+        <div className="export-controls"><label className="revision-picker">Revision<select aria-label="Export saved revision" value={w.exportRevision ?? ''} disabled={w.busy} onChange={event => w.setExportRevision(Number(event.target.value))}>
+          {(w.exportRevisions.length ? w.exportRevisions : w.revision ? [w.revision] : []).map(number => <option value={number} key={number}>{number}{number === w.revision ? ' (current)' : ' (earlier)'}</option>)}</select></label>
+          <button className="btn s" disabled={w.busy || w.dirty || w.stale || w.exportRevision === null} onClick={() => w.download('txt')}>Download TXT</button>
+          <button className="btn s" disabled={w.busy || w.dirty || w.stale || w.exportRevision === null} onClick={() => w.download('html')}>Formatted HTML</button></div></section>
+    </>}
+    <div className="delete-section"><div><b>Recording storage</b><p className="mut small">Retained until you explicitly delete this recording.</p></div><button className="delete-button" onClick={w.removeRecording}
+      disabled={w.busy || (!w.deleting && (w.dirty || w.stale)) || ['queued', 'processing', 'deleting'].includes(job.status)}>{job.status === 'cleanup_failed' ? 'Retry deletion' : 'Delete recording'}</button></div>
   </div>
 }

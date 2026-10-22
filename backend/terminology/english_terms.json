@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "terms": [
+    {"english": "Urology", "variants": ["یورالوجی", "یورولوجی"]},
+    {"english": "department", "variants": ["ڈیپارٹمنٹ", "دپارٹمنٹ"]},
+    {"english": "surgery", "variants": ["سرجری"]},
+    {"english": "check-up", "variants": ["چیک اپ", "چیک اَپ"]},
+    {"english": "admit", "variants": ["ایڈمٹ"]},
+    {"english": "admission", "variants": ["ایڈمیشن"]},
+    {"english": "examination", "variants": ["ایگزامنیشن", "اگزامینشن"]},
+    {"english": "OPD", "variants": ["اوپی ڈی", "او پی ڈی"]},
+    {"english": "emergency", "variants": ["ایمرجنسی"]}
+  ]
+}

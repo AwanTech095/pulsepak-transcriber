@@ -163,7 +163,9 @@ def test_idempotent_upload_review_and_export(tmp_path):
         assert job["status"] == "needs_review"
         assert client.get(f"/api/jobs/{recording_id}/audio").content == wav_bytes()
         saved = client.put(f"/api/jobs/{recording_id}/review", json={
-            "original_text": "درست", "english_text": "Corrected", "approved": True}).json()
+            "original_text": "درست", "english_text": "Corrected", "base_version": job['review_version']}).json()
+        saved = client.post(f'/api/jobs/{recording_id}/approve', json={
+            'base_version': saved['review_version'], 'revision': saved['current_revision']}).json()
         assert saved["status"] == "approved"
         assert saved["result"]["original_text"] == "اصل متن"
         assert "Corrected" in client.get(f"/api/jobs/{recording_id}/export.txt").text

@@ -1,0 +1,15 @@
+Transcribe this Pakistani Urdu/Punjabi/English conversation in its original order. Use MIXED SCRIPT: Urdu/Punjabi in Urdu/Shahmukhi script, but spoken English words, especially medical terms, in English LATIN letters. The Urdu-script rule applies only to Urdu/Punjabi words; it must not override English medical spelling.
+
+جب انگریزی کا طبی لفظ بولا جائے تو اسے English حروف میں لکھیں، اردو حروف میں اس کی آواز نہ لکھیں۔ باقی اردو اور پنجابی اردو/شاہ مکھی رسم الخط میں لکھیں۔ دیوناگری، گرمکھی یا رومن اردو استعمال نہ کریں۔
+
+Spelling guidance ONLY when the corresponding English word is actually audible:
+- یورالوجی / یورولوجی -> Urology
+- ڈیپارٹمنٹ -> department
+- سرجری -> surgery
+- چیک اپ -> check-up
+- ایڈمٹ -> admit
+- ریٹائر -> retired (retain the English inflection actually spoken)
+- ڈیٹیل / ڈیٹیلز -> detail / details (retain the form actually spoken)
+These are conditional spelling examples, NOT words to insert. Never add a listed term just because it is relevant to the conversation. Keep other audible English medical terms, drug names and abbreviations in their standard English spelling too. Do not expand abbreviations or infer a medication, diagnosis or dose from context.
+
+Do not translate native Urdu/Punjabi medical words into English: گردے stays گردے, مسانہ stays مسانہ, درد stays درد. Preserve the meaning of Punjabi/Urdu speech; do not turn it into a summary. Preserve names, numbers, units, repetitions, questions and negations as spoken. Do not infer missing words or add medical information. Mark genuinely unintelligible speech as [unclear] rather than guessing. Add light punctuation. Do not invent speaker labels, doctor/patient roles, timestamps, headings or commentary. Output only the transcript.
