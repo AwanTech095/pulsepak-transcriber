@@ -67,6 +67,8 @@ Neither forcing `ur` nor `pa` guarantees correct recognition or Shahmukhi script
 | [docs/local-gpu.md](docs/local-gpu.md) | Windows/Linux setup, CUDA prerequisites, benchmarks, notebook, service, and Git workflow |
 | [notebooks/pipeline_colab.ipynb](notebooks/pipeline_colab.ipynb) | Preserved finalized manual Colab Whisper/Qwen pipeline |
 | [notebooks/pipeline_local_gpu.ipynb](notebooks/pipeline_local_gpu.ipynb) | Same pipeline adapted to local audio paths and repository helpers |
+| [notebooks/turbo_qwen_dummy_local.ipynb](notebooks/turbo_qwen_dummy_local.ipynb) | Batch `dummy_rec1`–`dummy_rec3`: turbo with `ur` hint, then Qwen text-to-English, two TXT files per recording |
+| [backend/run_turbo_qwen_batch.py](backend/run_turbo_qwen_batch.py) | Preferred VS Code terminal batch: turbo `ur` transcript, Qwen Roman text, and Roman-aided English on the local GPU |
 | [backend/build_local_pipeline_notebook.py](backend/build_local_pipeline_notebook.py) | Rebuild the local notebook from the finalized Colab artifact |
 | [backend/benchmark_whisper.py](backend/benchmark_whisper.py) | Repeated cold/warm transcription tests, optional large-v3 translation, JSON/TXT evidence |
 | [backend/run_whisper_service.py](backend/run_whisper_service.py) | Independent service launcher; localhost port 8002, one worker |
@@ -150,6 +152,31 @@ RTX A4000. See [the GPU host pilot plan](docs/gpu-host-pilot.md) for the intende
 doctor-app-to-GPU-PC arrangement and the work required before remote access.
 For code-switching and speaker-label evaluation, give a teammate the
 [step-by-step test handoff](README_TEST_CODE_SWITCHING.md).
+
+To process `recordings/dummy_rec1.mp4` through `dummy_rec3.mp4` directly on the
+lab GPU PC from a **VS Code PowerShell terminal**, use the `.venv-gpu` Python:
+
+```powershell
+$env:PATH = 'C:\Program Files\NVIDIA\CUDNN\v9.4\bin\12.6;' + $env:PATH
+$env:HF_HOME = 'D:\pulsepak-transcriber_v2\models\hf'
+.\.venv-gpu\Scripts\python.exe backend\run_turbo_qwen_batch.py
+```
+
+The command saves `dummy_rec1.urdu.txt`, `dummy_rec1.roman.txt`, and
+`dummy_rec1.english-roman-aided.txt`, with the same set for rec2 and rec3, in
+`outputs/dummy-turbo-qwen/`. Whisper turbo transcribes with an `ur` hint; Qwen
+romanizes the text and translates using both script versions. Both models run
+locally on the GPU and load sequentially. No JupyterLab install is needed. If
+transcription files were saved but Qwen failed, rerun with `--translate-only` to
+reuse them. The first Qwen run may download model weights.
+
+To compare the Roman-script route against the earlier English drafts, run with
+`--translate-only`. It preserves existing `.urdu.txt` and `.english.txt` files
+and adds `dummy_rec1.roman.txt` and `dummy_rec1.english-roman-aided.txt` (plus
+the matching files for rec2/rec3).
+Qwen romanizes the saved Urdu-script transcript; it then translates using both
+the original script and Roman version. Romanization does not re-listen to audio
+or recover words that Whisper missed. Review both English variants against audio.
 
 Confirm overnight/weekend power, internet, shared use, administrator permission,
 and restart recovery independently. If continuous university hosting is unavailable,
