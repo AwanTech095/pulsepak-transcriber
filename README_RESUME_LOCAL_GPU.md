@@ -3,6 +3,19 @@
 Checkpoint: 2026-10-27, branch `feature/local-whisper` of
 `https://github.com/AwanTech095/pulsepak-transcriber`.
 
+## Start a new chat
+
+Tell the new assistant: "Read `README_RESUME_LOCAL_GPU.md` and `README_CHAT.md`
+first, then inspect the linked guides and current code. We are continuing the
+PulsePak transcription R&D on `feature/local-whisper`. The separately saved
+`data/local-handoff-2026-10-27/` archive contains the recordings and outputs;
+restore those folders before rerunning experiments. Summarize what is complete,
+what remains unvalidated, and the next decision before making changes."
+
+`README_CHAT.md` is a chronological summary of the important prompts, results,
+decisions and open questions. It is not a verbatim export of the chat. If exact
+wording matters, save a separate conversation export as well.
+
 ## Restore the project
 
 Clone or update this branch, then read [the conversation record](README_CHAT.md),
