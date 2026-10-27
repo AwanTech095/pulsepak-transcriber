@@ -59,6 +59,15 @@ No locally fine-tuned weights existed. After cloning, restore the backup's
 
 Follow `docs/local-gpu.md` to create `.venv-gpu`, install CUDA-enabled PyTorch,
 faster-whisper, Transformers and Accelerate, and supply CUDA/cuDNN libraries.
+The [lab package snapshot](docs/lab-gpu-pip-freeze-2026-10-27.txt) records the
+actual Python 3.12.4 environment used here (RTX A4000, driver 596.71):
+faster-whisper 1.2.1, CTranslate2 4.8.2, PyAV 18.1.0, CUDA PyTorch
+2.11.0+cu128, Transformers 5.19.0 and Accelerate 1.15.0. The older
+`backend/requirements-gpu-notebook.txt` pins Transformers 4.57.1, so treat
+the snapshot as the more accurate record of this PC for the newer VS Code
+batch runner. It is a reference snapshot, not proof that reinstalling every
+package unchanged on a future GPU/driver will work. Verify CUDA and run a
+small smoke test after setup.
 On the current RTX A4000 lab PC, run this from a VS Code PowerShell terminal
 once the three dummy recordings are present:
 
