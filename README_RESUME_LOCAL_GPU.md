@@ -46,6 +46,15 @@ reinstall dependencies and download weights again, or receive an approved
 separate copy of the cache. Do not upload consultation audio or patient text to
 the repository just to preserve them.
 
+On 2026-10-27, a separate ignored handoff folder was created at
+`data/local-handoff-2026-10-27/` on the lab PC. It contains copies of all six
+recordings and all 60 saved output files, plus a README and SHA-256 manifest.
+The 66 copied source files were hash-verified. Zip or transfer that folder
+separately; it is **not** present in this GitHub branch. The downloaded model
+cache (~12.85 GB) and reinstallable Python environment (~5.53 GB) were omitted.
+No locally fine-tuned weights existed. After cloning, restore the backup's
+`recordings/` and `outputs/` directories into the repo root.
+
 ## Re-run on a compatible Windows GPU PC
 
 Follow `docs/local-gpu.md` to create `.venv-gpu`, install CUDA-enabled PyTorch,
