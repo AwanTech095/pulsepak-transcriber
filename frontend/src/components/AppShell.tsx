@@ -18,8 +18,6 @@ export function AppShell({ view, onNavigate, reviewCount, connected, offline, se
           disabled={disabled} onClick={() => onNavigate('reviews')}><Icon name="clipboard" />Reviews
           {!!reviewCount && <span className="cnt">{reviewCount}</span>}</button>
       </nav>
-      <div className="side-note"><span className="side-label">CONSULTATION WORKSPACE</span>
-        <p>Record conversations.<br />Review every word.</p></div>
       <div className="user"><div className="av"><Icon name="user" size={20} /></div>
         <div><b>Doctor workspace</b><small>Local prototype</small></div></div>
     </aside>

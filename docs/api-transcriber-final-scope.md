@@ -1,5 +1,11 @@
 # Standalone API transcriber: agreed direction and completion checklist
 
+**22 October decision supersedes the withdrawal below:** advisor/user authorized
+a separate experimental GPT diarization service for demonstration. It shows its
+own model text/timestamps and user-assigned roles without altering preferred
+source/English, approval or exports. See [current guide](experimental-diarization.md).
+Automated integration checks pass; live performance remains unaccepted.
+
 **Latest:** agreed local backend implementation is ready for frontend work after
 reliability hardening and 87 passing selected backend tests. Final UI/real-audio
 acceptance follows user-provided frontend changes. See

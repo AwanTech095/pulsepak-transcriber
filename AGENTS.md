@@ -1,5 +1,103 @@
 # Shared project context
 
+- CURRENT 9 November publication: user explicitly requests committing and pushing
+  current prototype work to main before clinical extraction. Commit message:
+  Implement offline recording and sync. Includes offline persistence/sync and
+  release-consistent cached shell, earlier separate speaker-review/UI work and docs.
+  Fresh checks: 104 selected backend tests, 29 frontend tests and production build
+  pass. Credential/file audit passes. Offline browser acceptance remains limited to
+  user-reported cases in docs/offline-capability.md. No extraction implementation,
+  paid API requests, credentials, recordings, databases or outputs in this update.
+  Next milestone is bounded clinical extraction, developed step by step.
+
+- 9 November retest: user confirms offline styling/reload fix now works. OFF-01
+  ledger marked user-reported pass; previously confirmed capture/persistence/sync
+  remain accepted for the walkthrough. Deployment is not yet tested: explain HTTPS,
+  exact build/dist assets at root, API routing, stable origin, persistent backend
+  data, access control and deployed browser checks. Do not claim public-deployment
+  readiness or that remaining edge-case tests all passed. No deployment authorized.
+
+- CURRENT 9 November CSS/offline shell fix: user confirms real-app walkthrough
+  steps 3-5 (capture/draft+queue refresh/reconnect+actual transcription) pass; plain
+  offline page reload lost styling. Old SW had Vary-sensitive/global cache lookup
+  and non-atomic HTML/assets refresh. Actual 4173 CSS header Vary: Origin confirmed;
+  precise failing browser trace not collected. New build-sw.mjs generates release
+  ID/exact 10-resource manifest; complete install/MIME+HTML matching before activation,
+  cache-first consistent shell/static assets with ignoreVary, API exclusion, two
+  retained older builds. useOfflineShell registers/updates/verifies all files and
+  shows Offline ready. Npm build now includes worker generation (don't use bare
+  vite build). 29 frontend checks/build and HTTP resource check pass; final visual
+  offline reload still user retest. Update preview online, hard reload online once,
+  wait Offline ready, then test Offline with normal Ctrl+R. Never clear IndexedDB.
+  See updated ledger docs/offline-capability.md; other browser cases still pending.
+
+- 9 November user reports offline audio saved/uploaded but repeated transcripts
+  and accumulating audio bars on mock preview 8013. Confirmed helper deliberately
+  returns fixed sample text, no ASR. Added backend config test_mode bool and helper
+  true flag, frontend-only test banner. ReviewAudio reuses/reset/releases one
+  player across selection; diarization interval playback shares that ref, no second
+  player. 21 frontend tests/build and 26 targeted backend tests pass. Visual result
+  pending user/Chrome verification. Recovered latest uploaded test audio losslessly
+  to outputs/offline-acceptance/recovered-audio for user-controlled real upload.
+  No paid requests/key reads or original audio deletion. Real ASR instructions:
+  backend 8001 plus built preview 4173; origins/data stores differ, do not silently
+  switch mock to live. Offline manual evidence partial only, not all cases passed.
+
+- CURRENT 7 November DEVELOPMENT FIRST: user corrected report-first order and
+  explicitly requests offline work now. Final prototype must include offline,
+  independent diarization and clinical extraction before report finalization.
+  Focus current turn on Track A; partner ownership question still pending. Added
+  stable upload ID at draft creation/legacy restoration, atomic duplicate-safe
+  queuing, cross-tab draft overwrite guard, queue playback/upload state, storage
+  retry/audio fallback, receipt checks and backend-recovery sync. SW v3. Added
+  fake-indexeddb dev dependency, 12 storage/sync tests; 21 frontend checks and
+  production build pass; SW VM check passes. See docs/offline-capability.md.
+  Real browser acceptance NOT RUN; prior Computer Use ended on unverifiable URL.
+  User asked to open isolated http://127.0.0.1:8013 before browser control. Fixture
+  backend is synthetic/mock only, no real keys/data; leave real main_app untouched.
+  No new backend/model/prompt change, commit or push. Earlier report audit is a
+  pre-offline-change baseline, not final integrated proof. Don't call offline done
+  based on Node tests. npm audit records unresolved dev-tool findings in guide.
+
+- CURRENT 7 November report-first: user asks to inspect PulsePak_Development_TODO.md
+  and current prototype for next report, before more module development. Read
+  TODO/code/evidence; created docs/report-deliverable-plan.md and portable automated
+  proof in docs/report-evidence/2026-11-07/. Fresh 104 selected backend checks,
+  8 frontend render checks and production build pass. Audit is dirty main working
+  tree, HEAD d9ddf6f is not the whole tested baseline; source hash/environment recorded.
+  Original+English share one revision/approval. Offline code exists but browser
+  acceptance still pending; independent diarization quality unresolved; no clinical
+  extraction found in this checkout. No formal benchmark found; historical samples
+  are development observations. Draft Chapter 7 now; collect browser/screenshots,
+  frozen references/scores for Chapter 9; Chapter 8 conditional on portal/template;
+  Chapter 10 achieved/partial/future split. User report-first overrides TODO starter's
+  instruction to implement offline immediately. Optional scope clarification asked;
+  no response at audit completion. Do not implement partner tracks or edit external
+  LaTeX/report files implicitly. Target per TODO Nov11, Nov12 contingency unconfirmed.
+
+- 23 October frontend presentation cleanup: user explicitly requests removing
+  model/provider/workflow explanations, page captions, sidebar slogan and
+  Experimental UI labels. App/AppShell/DiarizationPanel copy simplified; model
+  cards, redundant workflow/retention/export captions and speaker disclaimer
+  removed. Keep functional titles/controls, consent, error/status messages,
+  revision guards, manual role provenance and separate speaker result. Speaker
+  JSON button/filename now neutral. Backend experimental metadata and quality
+  limitations remain unchanged; no new accuracy/acceptance claim. Eight existing
+  frontend checks and production build passed. User visual review next; no push.
+
+- CURRENT 22 October: user/advisor explicitly reauthorized GPT diarization as a
+  separate experimental service for midterm demo, superseding earlier withdrawal.
+  Implemented main_app/diarization.py with independent speaker_runs table; explicit
+  POST diarize, GET result and versioned manual role PUT. UI separate experimental
+  panel below normal review/export; model's own rough text/times, interval playback,
+  manual roles and experimental JSON. Never attach times to preferred source/English
+  or infer doctor/patient from voice. Main review/export unaffected. No auto run/retry;
+  completed run reused. Recovery fails active speaker run without another API call;
+  deletion waits for active speaker run and purges its evidence. Validated 104 selected
+  backend tests, 8 frontend checks and production build (refresh after final changes).
+  Live sample selection asked asynchronously; no live output quality acceptance yet.
+  See docs/experimental-diarization.md. No commit/push in this implementation turn.
+
 - 22 October publication: user explicitly authorized committing and pushing the
   current prototype to GitHub main for partner collaboration, before later
   midterm-demo changes. Fresh validation: 87 backend tests, 8 frontend render

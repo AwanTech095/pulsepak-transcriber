@@ -1,5 +1,11 @@
 # Backend module 2: anonymous speaker intervals
 
+**22 October update:** separately reintroduced for the advisor's experimental
+demo, with different storage/API/UI and manual roles. Use
+[the current experimental guide](experimental-diarization.md), not the historical
+commands below. Preferred transcripts remain independent; old live failure is
+not claimed resolved.
+
 **WITHDRAWN 18 October 2026:** user asked to undo this module after the live
 response missed speaker changes. Endpoint, worker, helper, client and module
 tests are removed. Commands below are historical and will not run. Do not use

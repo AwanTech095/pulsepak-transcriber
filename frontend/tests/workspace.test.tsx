@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { CapturePanel, ReviewPanel } from '../src/App'
 import type { Workspace } from '../src/hooks/useWorkspace'
+import './offline.test'
+import './service-worker.test'
 
 // Static rendering verifies the safeguards exposed by the redesigned controls.
 // Browser events, MediaRecorder and IndexedDB still require the manual walkthrough.
@@ -57,6 +59,17 @@ test('completed draft waits for durable device save before sending', () => {
   assert.ok(button(capture({ ...w, draftSaved: true, online: false }), 'Queue for transcription'))
 })
 
+test('failed device save stays unsent and offers a retry', () => {
+  const html = capture(workspace({ draftSaveError: 'Device quota exceeded', draftSaved: false,
+    capture: { id: 'current', audio: new Blob(['test']), name: 'unsaved.wav',
+      language: 'auto', consent: true, durationSec: 3, source: 'uploaded' } }))
+  assert.match(html, /Draft not saved/)
+  assert.match(html, /Device quota exceeded/)
+  assert.ok(button(html, 'Retry save'))
+  assert.match(button(html, 'Send for transcription'), /disabled=""/)
+  assert.doesNotMatch(html, /Draft saved on this device/)
+})
+
 test('unsaved edits can save but cannot approve, export or delete', () => {
   const html = review(workspace({ dirty: true }))
   assert.doesNotMatch(button(html, 'Save draft'), /disabled=/)
@@ -81,6 +94,7 @@ test('saved review exposes earlier revision export and separate approval', () =>
   assert.match(html, /1 \(earlier\)/)
   assert.match(html, /2 \(current\)/)
   assert.match(html, /dir="auto"/)
+  assert.match(html, /aria-label="Speaker detection"/)
 })
 
 test('missing audio still permits text review and export, without broken player', () => {

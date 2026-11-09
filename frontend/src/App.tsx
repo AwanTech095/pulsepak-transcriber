@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import { AppShell } from './components/AppShell'
 import { Icon } from './components/Icon'
+import { DiarizationPanel } from './components/DiarizationPanel'
 import { useWorkspace, type Workspace } from './hooks/useWorkspace'
 import type { Job } from './api'
+import { useOfflineShell } from './hooks/useOfflineShell'
 
 const labels: Record<string, string> = { awaiting_provider: 'Awaiting setup', queued: 'Queued', processing: 'Processing',
   needs_review: 'Awaiting review', approved: 'Approved', failed: 'Needs attention', cleanup_failed: 'Cleanup needed', deleting: 'Deleting' }
@@ -15,9 +17,6 @@ function clock(seconds: number | null | undefined) {
   const total = Math.max(0, Math.floor(seconds))
   return `${Math.floor(total / 60).toString().padStart(2, '0')}:${(total % 60).toString().padStart(2, '0')}`
 }
-function modelName(value?: string) {
-  return value === 'gpt-4o-transcribe' ? 'GPT-4o Transcribe' : value === 'gpt-4.1-mini' ? 'GPT-4.1 mini' : value || 'Awaiting backend'
-}
 function Status({ job }: { job: Job }) {
   const color = job.status === 'approved' ? 'ok' : job.status === 'needs_review' ? 'paused' :
     ['failed', 'cleanup_failed'].includes(job.status) ? 'rec-on' : ['queued', 'processing'].includes(job.status) ? 'info' : 'idle'
@@ -26,6 +25,7 @@ function Status({ job }: { job: Job }) {
 
 export default function App() {
   const w = useWorkspace()
+  const offlineShell = useOfflineShell()
   const [view, setView] = useState<'consultations' | 'reviews'>(window.location.hash === '#reviews' ? 'reviews' : 'consultations')
   const [search, setSearch] = useState('')
   const active = ['starting', 'recording', 'paused'].includes(w.rec.state)
@@ -42,8 +42,7 @@ export default function App() {
 
   return <AppShell view={view} onNavigate={navigate} reviewCount={reviewCount} connected={w.connected} offline={!w.online}
     search={search} setSearch={setSearch} refresh={refresh} disabled={w.busy || active}>
-    <div className="hd"><div><h1>{view === 'consultations' ? 'Consultation' : 'Transcript review'}</h1>
-      <p className="page-subtitle">{view === 'consultations' ? 'Record or upload a conversation, then review the transcript.' : 'Listen, make corrections and approve the saved revision.'}</p></div>
+    <div className="hd"><div><h1>{view === 'consultations' ? 'Consultation' : 'Transcript review'}</h1></div>
       <div className="sp" /><div className="pbar"><span className="sel"><Icon name={view === 'consultations' ? 'mic' : 'clipboard'} size={18} color="#64748B" />
         {view === 'consultations' ? 'Urdu · Punjabi · English' : `${reviewCount} awaiting review`}</span></div></div>
 
@@ -51,7 +50,10 @@ export default function App() {
       <button className="dismiss" onClick={() => w.setMessage('')} aria-label="Dismiss message"><Icon name="x" size={17} /></button></div>}
     {!w.online && <div className="banner offline-banner"><Icon name="alert" size={18} />You are offline. Completed recordings can be saved on this device and sent when connected.</div>}
     {w.connected && !w.config?.configured && <div className="banner warning"><Icon name="alert" size={18} />The backend is connected, but its API key needs configuration before transcription can begin.</div>}
+    {w.config?.test_mode && <div className="banner warning" role="status">Offline test preview: recordings are stored, but transcripts use fixed sample text. Real transcription is available through the normal backend.</div>}
     {w.config?.storage_warnings?.map(warning => <div className="banner warning" key={warning}><Icon name="alert" size={18} />{warning}</div>)}
+    {w.storageError && <div className="banner warning" role="alert"><span>Device storage unavailable: {w.storageError}</span>
+      <button className="link" onClick={() => w.restoreLocalDraft()}>Retry storage</button></div>}
 
     <div className="ws">
       <div className="col">
@@ -68,13 +70,14 @@ export default function App() {
         </div>
         <div className="card pending-card"><div className="panel-heading"><h2>On this device <span className="count">{w.pending.length}</span></h2>
           <button className="link" disabled={!w.online || w.syncingNow || !w.pending.length} onClick={() => w.sync().catch(() => w.setMessage('Sync could not finish. Your device recordings are retained.'))}>{w.syncingNow ? 'Syncing…' : 'Sync now'}</button></div>
+          {offlineShell !== 'development' && <p className="mut small" role="status">{offlineShell === 'ready' ? 'Offline ready' : offlineShell === 'preparing' ? 'Preparing offline access…' : 'Offline page setup unavailable — reconnect and reload.'}</p>}
           {!w.pending.length ? <p className="mut small">No recordings waiting to upload.</p> : w.pending.map(item => <div className="pending-item" key={item.id}><Icon name="upload" size={18} color="#92400E" />
-            <div><b>{item.name}</b><small>Saved locally · {(item.audio.size / 1_000_000).toFixed(1)} MB</small></div></div>)}
+            <div><b>{item.name}</b><small>{w.uploadingId === item.id ? 'Uploading' : 'Pending upload'} · {(item.audio.size / 1_000_000).toFixed(1)} MB</small>
+              <QueuedAudio audio={item.audio} name={item.name} /></div></div>)}
         </div>
       </div>
       <div className="col">
         {view === 'consultations' ? <CapturePanel w={w} openReview={() => navigate('reviews')} /> : <ReviewPanel w={w} />}
-        <div className="workspace-note"><Icon name="checkCircle" size={17} /><span>Review both transcripts against the recording before approval. Your saved revisions remain available.</span></div>
       </div>
     </div>
   </AppShell>
@@ -83,15 +86,12 @@ export default function App() {
 function RecordingDetails({ w }: { w: Workspace }) {
   const job = w.selected
   return <div className="card"><div className="pc"><div className="pch"><div className="av"><Icon name="mic" size={23} /></div>
-    <div className="detail-heading"><b>{job ? 'Recording details' : 'Consultation workspace'}</b><small>{job ? 'Saved on this server' : 'A new conversation starts here'}</small></div></div>
+    <div className="detail-heading"><b>{job ? 'Recording details' : 'Consultation workspace'}</b></div></div>
     {job ? <><p className="detail-filename">{job.filename}</p><Status job={job} /><div className="kv"><span>Duration</span><span>{clock(job.audio_seconds)}</span>
       <span>Language</span><span>{languages.find(item => item.value === job.language)?.label ?? 'Automatic'}</span>
       <span>Revision</span><span>{job.current_revision ? `Revision ${job.current_revision}` : 'Not ready yet'}</span>
       <span>Audio</span><span>{job.audio_available === false ? 'Unavailable' : 'Available'}</span></div></> :
-      <p className="mut detail-description">Capture a consultation or choose an existing recording. Original-language and English transcripts stay together for review.</p>}
-    <div className="box"><h4>Transcription</h4><p>{modelName(w.config?.model)}</p><small className="mut">Original Urdu, Punjabi and English speech</small></div>
-    <div className="box"><h4>English translation</h4><p>{modelName(w.config?.translation_model)}</p><small className="mut">A faithful transcript, ready for your review</small></div>
-    <p className="retention-note">Recordings stay on the server until you explicitly delete them.</p>
+      <p className="mut small">No recording selected.</p>}
   </div></div>
 }
 
@@ -102,11 +102,12 @@ export function CapturePanel({ w, openReview }: { w: Workspace; openReview: () =
   const canCapture = w.consent && !locked
   const sent = w.submitted && w.jobs.find(job => job.id === w.submitted?.id)
   if (w.capture) return <div className="card"><div className="rec"><span className="state idle">{w.capture.source === 'recorded' ? 'Recording finished' : 'File selected'}</span>
-    <CapturePreview audio={w.capture.audio} name={w.capture.name} duration={w.capture.durationSec} />
-    <p className="mut small">{w.draftSaved ? 'Draft saved on this device. It has not been sent for transcription.' : 'Saving the draft on this device…'}</p>
+    <CapturePreview audio={w.capture.audio} name={w.capture.name} duration={w.capture.durationSec} downloadFallback={!!w.draftSaveError} />
+    <p className="mut small">{w.draftSaved ? 'Draft saved on this device.' : w.draftSaveError ? 'Draft not saved.' : 'Saving draft…'}</p>
+    {w.draftSaveError && <div className="banner bad" role="alert">{w.draftSaveError}
+      <button className="link" disabled={w.busy} onClick={w.retrySaveCapture}>Retry save</button></div>}
     <div className="row-btns"><button className="btn s" disabled={w.busy} onClick={w.discardCapture}><Icon name="rotate" size={18} />Discard and start again</button>
       <button className="btn p" disabled={w.busy || !w.draftSaved} onClick={w.sendCapture}>{w.busy ? 'Saving…' : w.online ? 'Send for transcription' : 'Queue for transcription'}<Icon name="arrowRight" size={18} /></button></div>
-    <p className="mut small">Sending uses your backend API account. Transcription begins after the recording reaches the server.</p>
   </div></div>
   if (w.submitted && !active) return <div className="card"><div className="rec submitted">
     {sent ? <Status job={sent} /> : <span className="state paused">Saved on this device</span>}
@@ -129,7 +130,7 @@ export function CapturePanel({ w, openReview }: { w: Workspace; openReview: () =
     {w.rec.error && <div className="banner bad"><Icon name="alert" />{w.rec.error}</div>}
     <div className="opts"><div><div className="lab">Language context</div><div className="chips">{languages.map(item => <button key={item.value}
       className={`chip ${w.language === item.value ? 'on' : ''}`} disabled={locked} aria-pressed={w.language === item.value} onClick={() => w.setLanguage(item.value)}>{item.label}</button>)}</div>
-      <p className="option-note">Mixed-language speech is detected automatically.</p></div>
+      </div>
       <div><div className="lab">Consent</div><label className="consent"><input type="checkbox" checked={w.consent} disabled={locked} onChange={event => w.setConsent(event.target.checked)} />
         <span className={`cbx ${w.consent ? 'on' : ''}`}>{w.consent && <Icon name="check" size={12} color="#fff" stroke={3.5} />}</span>Patient agreed to recording</label></div></div>
     {!active && <div className={`drop ${over ? 'over' : ''} ${canCapture ? '' : 'off'}`} onDragOver={event => { event.preventDefault(); if (canCapture) setOver(true) }}
@@ -141,7 +142,7 @@ export function CapturePanel({ w, openReview }: { w: Workspace; openReview: () =
   </div></div>
 }
 
-function CapturePreview({ audio, name, duration }: { audio: Blob; name: string; duration: number | null }) {
+function CapturePreview({ audio, name, duration, downloadFallback = false }: { audio: Blob; name: string; duration: number | null; downloadFallback?: boolean }) {
   const [url, setUrl] = useState<string>()
   const [seconds, setSeconds] = useState(duration)
   useEffect(() => {
@@ -151,31 +152,42 @@ function CapturePreview({ audio, name, duration }: { audio: Blob; name: string; 
   }, [audio])
   useEffect(() => { setSeconds(duration) }, [duration])
   return <><div className="timer">{clock(seconds)}</div><div className="filebox"><Icon name="file" size={20} color="#1B609F" /><div className="file-info"><b>{name}</b><small>{(audio.size / 1_000_000).toFixed(1)} MB</small></div>
-    <audio controls src={url} aria-label="Preview selected audio" onLoadedMetadata={event => { if (Number.isFinite(event.currentTarget.duration)) setSeconds(event.currentTarget.duration) }} /></div></>
+    <audio controls src={url} aria-label="Preview selected audio" onLoadedMetadata={event => { if (Number.isFinite(event.currentTarget.duration)) setSeconds(event.currentTarget.duration) }} /></div>
+    {downloadFallback && <a className="link" href={url} download={name}>Download audio copy</a>}</>
+}
+
+function QueuedAudio({ audio, name }: { audio: Blob; name: string }) {
+  const [url, setUrl] = useState<string>()
+  useEffect(() => {
+    const next = URL.createObjectURL(audio); setUrl(next)
+    return () => URL.revokeObjectURL(next)
+  }, [audio])
+  return <audio className="queued-player" controls preload="metadata" src={url} aria-label={`Preview queued recording ${name}`}
+    onPlay={event => { const current = event.currentTarget; document.querySelectorAll('audio').forEach(player => { if (player !== current) player.pause() }) }} />
 }
 
 export function ReviewPanel({ w }: { w: Workspace }) {
   const job = w.selected
   const first = useRef<HTMLTextAreaElement | null>(null)
   const [focus, setFocus] = useState<'both' | 'source' | 'english'>('both')
-  if (!job) return <div className="card review-empty"><div className="empty-icon"><Icon name="clipboard" size={34} /></div><h2>Select a recording to review</h2><p>Choose a saved recording from the list. The original transcript and English translation will appear here.</p></div>
+  if (!job) return <div className="card review-empty"><div className="empty-icon"><Icon name="clipboard" size={34} /></div><h2>Select a recording to review</h2></div>
   return <div className="card review-panel"><div className="review-heading"><div><h2>Conversation transcript</h2><p className="mut small">{job.filename}</p></div><Status job={job} /></div>
-    {job.audio_available !== false && !w.deleting ? <audio key={job.id} ref={w.player} controls className="player" src={`/api/jobs/${job.id}/audio`} aria-label="Play consultation recording" /> :
+    {job.audio_available !== false && !w.deleting ? <ReviewAudio source={`/api/jobs/${job.id}/audio`} player={w.player} /> :
       <div className="banner warning"><Icon name="alert" size={18} />{w.deleting ? 'Deletion requested. Finish cleanup using the action below.' : 'Audio is unavailable. Saved transcripts and exports remain accessible.'}</div>}
     {(job.error || job.deletion?.error) && <div className="banner bad"><Icon name="alert" size={18} />{job.deletion?.error ?? job.error}</div>}
     {job.review_notice && <div className="banner warning"><Icon name="alert" size={18} />{job.review_notice}</div>}
     {['queued', 'processing'].includes(job.status) && <div className="processing-state"><span className="state info">{stageLabels[job.processing_stage ?? ''] ?? 'Preparing transcript'}</span>
-      <div className="progress indeterminate" role="progressbar" aria-label="Transcript processing"><i /></div><p className="mut small">This page updates automatically. Your recording is saved.</p></div>}
-    {['failed', 'awaiting_provider'].includes(job.status) && <div className="retry-row"><p className="mut small">{job.result?.original_text ? 'The source transcript is retained. Retry processing to finish the remaining stage.' : 'The recording is retained for an explicit processing retry.'}</p>
+      <div className="progress indeterminate" role="progressbar" aria-label="Transcript processing"><i /></div></div>}
+    {['failed', 'awaiting_provider'].includes(job.status) && <div className="retry-row"><p className="mut small">{job.result?.original_text ? 'Source transcript saved.' : 'Recording saved.'}</p>
       <button className="btn s" disabled={w.busy || !w.config?.configured || job.audio_available === false} onClick={w.retry}><Icon name="rotate" size={17} />{job.status === 'failed' ? 'Retry processing' : 'Process recording'}</button></div>}
     {(w.canReview || !!job.result?.original_text) && !w.deleting && <>
       <div className="transcript-toolbar"><div className="tabs" aria-label="Transcript display">{(['both', 'source', 'english'] as const).map(item =>
         <button key={item} className={focus === item ? 'on' : ''} aria-pressed={focus === item} onClick={() => setFocus(item)}>{item === 'both' ? 'Both transcripts' : item === 'source' ? 'Original' : 'English'}</button>)}</div>
         <span className="mut small">{w.revision ? `Revision ${w.revision}` : 'Partial result'}</span></div>
       <div className={`transcript-grid ${focus !== 'both' ? 'single' : ''}`}>
-        {focus !== 'english' && <label className="transcript-field"><span>Original transcript <small>Urdu / Punjabi / English</small></span><textarea ref={first} dir="auto" aria-label="Original transcript"
+        {focus !== 'english' && <label className="transcript-field"><span>Original transcript</span><textarea ref={first} dir="auto" aria-label="Original transcript"
           value={w.original} disabled={!w.canReview || w.busy} onChange={event => w.setOriginal(event.target.value)} placeholder="The original transcript will appear here." /></label>}
-        {focus !== 'source' && <label className="transcript-field"><span>English translation <small>Full conversation</small></span><textarea dir="ltr" aria-label="English translation"
+        {focus !== 'source' && <label className="transcript-field"><span>English translation</span><textarea dir="ltr" aria-label="English translation"
           value={w.english} disabled={!w.canReview || w.busy} onChange={event => w.setEnglish(event.target.value)} placeholder="The English translation will appear here." /></label>}
       </div>
     </>}
@@ -185,14 +197,28 @@ export function ReviewPanel({ w }: { w: Workspace }) {
       <div className="review-actions"><button className="btn s" disabled={w.busy || w.stale || w.reviewVersion === null} onClick={() => w.save(false)}><Icon name="file" size={17} />Save draft</button>
         <button className="btn p" disabled={w.busy || w.dirty || w.stale || w.revision === null} onClick={() => w.save(true)}><Icon name="checkCircle" size={18} />Approve saved revision</button>
         <button className="link reload" onClick={w.reloadReview} disabled={w.busy}>Reload saved text</button></div>
-      <p className="mut small review-help">Save edits before approving or exporting. Editing an approved transcript creates a new draft.</p>
-      <section className="export-section"><div><h3>Export transcript</h3><p className="mut small">Downloads include the saved revision and its review status.</p></div>
+      <p className="mut small review-help">Save changes before approval or export.</p>
+      <section className="export-section"><div><h3>Export transcript</h3></div>
         <div className="export-controls"><label className="revision-picker">Revision<select aria-label="Export saved revision" value={w.exportRevision ?? ''} disabled={w.busy} onChange={event => w.setExportRevision(Number(event.target.value))}>
           {(w.exportRevisions.length ? w.exportRevisions : w.revision ? [w.revision] : []).map(number => <option value={number} key={number}>{number}{number === w.revision ? ' (current)' : ' (earlier)'}</option>)}</select></label>
           <button className="btn s" disabled={w.busy || w.dirty || w.stale || w.exportRevision === null} onClick={() => w.download('txt')}>Download TXT</button>
           <button className="btn s" disabled={w.busy || w.dirty || w.stale || w.exportRevision === null} onClick={() => w.download('html')}>Formatted HTML</button></div></section>
     </>}
+    {w.canReview && !w.deleting && <DiarizationPanel key={job.id} jobId={job.id} available={job.audio_available !== false} configured={!!w.config?.configured} disabled={w.busy} player={w.player} />}
     <div className="delete-section"><div><b>Recording storage</b><p className="mut small">Retained until you explicitly delete this recording.</p></div><button className="delete-button" onClick={w.removeRecording}
       disabled={w.busy || (!w.deleting && (w.dirty || w.stale)) || ['queued', 'processing', 'deleting'].includes(job.status)}>{job.status === 'cleanup_failed' ? 'Retry deletion' : 'Delete recording'}</button></div>
   </div>
+}
+
+function ReviewAudio({ source, player }: { source: string; player: RefObject<HTMLAudioElement | null> }) {
+  useEffect(() => {
+    const current = player.current
+    if (!current) return
+    current.pause()
+    current.src = source
+    current.load()
+    return () => { current.pause(); current.removeAttribute('src'); current.load() }
+  }, [source, player])
+  return <audio ref={player} controls preload="metadata" className="player" src={source} aria-label="Play consultation recording"
+    onPlay={() => { document.querySelectorAll('audio').forEach(other => { if (other !== player.current) other.pause() }) }} />
 }

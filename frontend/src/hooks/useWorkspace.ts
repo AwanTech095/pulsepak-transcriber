@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ApiError, approveReview, deleteRecording, downloadReview, getConfig, getJob, getJobs,
+import { approveReview, deleteRecording, downloadReview, getConfig, getJob, getJobs,
   getRevisions, saveReview, startProcessing, uploadRecording, type BackendConfig, type Job } from '../api'
 import { getCaptureDraft, listPending, queueCaptureDraft, removeCaptureDraft, removePending,
   saveCaptureDraft, type CaptureDraft, type PendingRecording } from '../offline'
 import { useRecorder } from './useRecorder'
+import { flushPending } from '../sync'
 
 export function useWorkspace() {
   const [online, setOnline] = useState(navigator.onLine)
@@ -20,6 +21,9 @@ export function useWorkspace() {
   const [localReady, setLocalReady] = useState(false)
   const [capture, setCapture] = useState<CaptureDraft | null>(null)
   const [draftSaved, setDraftSaved] = useState(false)
+  const [draftSaveError, setDraftSaveError] = useState('')
+  const [storageError, setStorageError] = useState('')
+  const [uploadingId, setUploadingId] = useState<string | null>(null)
   const [submitted, setSubmitted] = useState<{ id: string; name: string; durationSec: number | null } | null>(null)
   const [original, setOriginal] = useState('')
   const [english, setEnglish] = useState('')
@@ -34,6 +38,7 @@ export function useWorkspace() {
   const loadedReview = useRef<string | null>(null)
   const handledRecording = useRef<unknown>(null)
   const deletedIds = useRef(new Set<string>())
+  const backendReachable = useRef(false)
   const player = useRef<HTMLAudioElement | null>(null)
   const rec = useRecorder(config?.max_seconds, config?.max_bytes)
 
@@ -42,9 +47,9 @@ export function useWorkspace() {
     if (!navigator.onLine) return
     try {
       const [configuration, updated] = await Promise.all([getConfig(), getJobs()])
-      setConnected(true); setConfig(configuration)
+      backendReachable.current = true; setConnected(true); setConfig(configuration)
       setJobs(updated.filter(job => !deletedIds.current.has(job.id)))
-    } catch (err) { setConnected(false); throw err }
+    } catch (err) { backendReachable.current = false; setConnected(false); throw err }
   }, [])
 
   const sync = useCallback(async () => {
@@ -54,40 +59,50 @@ export function useWorkspace() {
     try {
       do {
       syncAgain.current = false
-      for (const item of await listPending()) {
-        try {
-          await uploadRecording(item.id, item.audio, item.name, item.language)
-          await removePending(item.id)
-          setMessage(`${item.name} uploaded. Transcription and English translation are being prepared.`)
-        } catch (err) {
-          if (err instanceof ApiError && err.status === 410) { await removePending(item.id); continue }
-          setMessage(`${item.name} is safely queued on this device. ${(err as Error).message}`)
-          break
-        }
-      }
+      await flushPending({ online: () => navigator.onLine, list: listPending, remove: removePending,
+        upload: item => uploadRecording(item.id, item.audio, item.name, item.language),
+        event: ({ kind, item, message }) => {
+          setUploadingId(kind === 'uploading' ? item.id : null)
+          if (kind === 'received') setMessage(`${item.name} received by the server.`)
+          if (kind === 'failed') setMessage(`${item.name} is saved on this device. ${message}`)
+        } })
       await refresh()
       } while (syncAgain.current && navigator.onLine)
-    } finally { syncing.current = false; setSyncingNow(false) }
+    } finally { syncing.current = false; setSyncingNow(false); setUploadingId(null) }
   }, [refresh])
+
+  const restoreLocalDraft = useCallback(async (isCurrent: () => boolean = () => true) => {
+    try {
+      const draft = await getCaptureDraft()
+      if (!isCurrent()) return
+      if (draft) { setCapture(draft); setLanguage(draft.language); setConsent(draft.consent); setDraftSaved(true) }
+      setStorageError(''); setLocalReady(true)
+    } catch (err) {
+      if (isCurrent()) { setStorageError((err as Error).message); setLocalReady(false) }
+    }
+  }, [])
 
   useEffect(() => {
     let active = true
-    getCaptureDraft().then(draft => {
-      if (!active || !draft) return
-      setCapture(draft); setLanguage(draft.language); setConsent(draft.consent); setDraftSaved(true)
-    }).catch(err => setMessage(`Device storage is unavailable: ${err.message}`)).finally(() => { if (active) setLocalReady(true) })
+    restoreLocalDraft(() => active)
     refresh().catch(() => undefined)
     if (navigator.onLine) sync().catch(() => undefined)
     const connected = () => { setOnline(true); sync().catch(() => undefined) }
-    const disconnected = () => { setOnline(false); setConnected(false) }
+    const disconnected = () => { setOnline(false); setConnected(false); backendReachable.current = false }
     window.addEventListener('online', connected)
     window.addEventListener('offline', disconnected)
-    const timer = window.setInterval(() => { if (navigator.onLine) refresh().catch(() => undefined) }, 4000)
+    const timer = window.setInterval(() => {
+      if (!navigator.onLine) return
+      const wasReachable = backendReachable.current
+      refresh().then(() => {
+        if (!wasReachable && backendReachable.current) return sync()
+      }).catch(() => undefined)
+    }, 4000)
     return () => {
       active = false; clearInterval(timer)
       window.removeEventListener('online', connected); window.removeEventListener('offline', disconnected)
     }
-  }, [refresh, sync])
+  }, [refresh, sync, restoreLocalDraft])
 
   useEffect(() => {
     const selected = jobs.find(job => job.id === selectedId)
@@ -102,9 +117,10 @@ export function useWorkspace() {
   }, [selectedId, jobs])
 
   async function rememberCapture(draft: CaptureDraft) {
-    setCapture(draft); setSubmitted(null); setDraftSaved(false)
-    try { await saveCaptureDraft(draft); setDraftSaved(true) }
-    catch (err) { setMessage(`Could not save this draft on the device. Keep this page open. ${(err as Error).message}`) }
+    const identified = { ...draft, recordingId: draft.recordingId ?? crypto.randomUUID() }
+    setCapture(identified); setSubmitted(null); setDraftSaved(false); setDraftSaveError('')
+    try { await saveCaptureDraft(identified); setDraftSaved(true) }
+    catch (err) { setDraftSaveError(`Draft could not be saved. Keep this page open. ${(err as Error).message}`) }
   }
 
   useEffect(() => {
@@ -127,15 +143,15 @@ export function useWorkspace() {
   }
 
   async function sendCapture() {
-    if (!capture || !draftSaved || !capture.consent || sending.current) return
+    if (!capture || !capture.recordingId || !draftSaved || !capture.consent || sending.current) return
     if (capture.audio.size > (config?.max_bytes ?? 25_000_000)) { setMessage('Recording exceeds 25 MB. Keep a shorter recording.'); return }
     sending.current = true; setBusy(true)
     try {
-      const item: PendingRecording = { id: crypto.randomUUID(), audio: capture.audio, name: capture.name,
+      const item: PendingRecording = { id: capture.recordingId, audio: capture.audio, name: capture.name,
         language: capture.language, createdAt: new Date().toISOString() }
       await queueCaptureDraft(item)
       setSubmitted({ id: item.id, name: item.name, durationSec: capture.durationSec }); setSelectedId(item.id)
-      setCapture(null); setDraftSaved(false); setConsent(false); rec.reset()
+      setCapture(null); setDraftSaved(false); setDraftSaveError(''); setConsent(false); rec.reset()
       setPending(await listPending())
       setMessage('Recording saved on this device and queued for transcription.')
       if (navigator.onLine) await sync().catch(() => undefined)
@@ -145,7 +161,7 @@ export function useWorkspace() {
 
   async function discardCapture() {
     if (capture && !window.confirm('Discard this unsent recording draft from this device?')) return
-    try { await removeCaptureDraft(); setCapture(null); setDraftSaved(false); setConsent(false); rec.reset() }
+    try { await removeCaptureDraft(); setCapture(null); setDraftSaved(false); setDraftSaveError(''); setConsent(false); rec.reset() }
     catch (err) { setMessage((err as Error).message) }
   }
 
@@ -250,7 +266,9 @@ export function useWorkspace() {
 
   return { online, connected, config, pending, jobs, selected, selectedId, selectJob,
     language, setLanguage, consent, setConsent, message, setMessage, busy, syncingNow, localReady,
-    capture, draftSaved, submitted, setSubmitted, rec, chooseFile, sendCapture, discardCapture,
+    capture, draftSaved, draftSaveError, storageError, uploadingId, restoreLocalDraft,
+    retrySaveCapture: () => capture ? rememberCapture(capture) : Promise.resolve(),
+    submitted, setSubmitted, rec, chooseFile, sendCapture, discardCapture,
     original, setOriginal, english, setEnglish, reviewVersion, revision, dirty, stale, deleting, canReview,
     exportRevision, setExportRevision, exportRevisions, player, refresh, sync, reloadReview, save, download, removeRecording, retry }
 }

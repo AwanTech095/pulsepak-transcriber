@@ -1,5 +1,24 @@
 # PulsePak Transcriber
 
+**9 November offline reload correction:** the production build now generates a
+complete release-specific offline shell. Use `npm.cmd run build` and restart
+`npm.cmd run preview`; reload online and wait for Offline ready before testing
+an offline normal reload. Recordings/queue are retained. 29 frontend checks pass;
+user visual retest is pending. See [offline guide](docs/offline-capability.md).
+
+**7 November offline update:** completed-draft identity, safe queue restoration,
+local queued-audio playback, storage-failure recovery and receipt/reconnect handling
+are strengthened. 21 frontend checks and production build pass; actual browser
+offline acceptance remains pending. See [offline guide](docs/offline-capability.md).
+Development of offline/diarization/extraction precedes the final report.
+
+**22 October update:** optional diarization is available as a separate
+**experimental** panel on completed reviews. It runs only on explicit request,
+shows its own text/timestamps and supports manual role assignment; preferred
+transcripts and normal exports stay independent. See
+[setup and live test](docs/experimental-diarization.md). Earlier withdrawal notes
+below are historical; this does not claim the earlier accuracy issues are fixed.
+
 **19 October frontend update:** the doctor workspace now uses the supplied ZIP's
 navy/blue design, PulsePak logo, locally bundled typography and recorder layout.
 It connects recording/upload, source/English editing, versioned approval and

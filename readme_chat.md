@@ -2600,3 +2600,420 @@ Browser/real-recording acceptance remains pending. Partner should preserve local
 edits, switch to main, pull --ff-only, install dependencies and configure their own
 backend/.env locally. Never transfer a key via Git or chat. Next work is user-led
 midterm prototype changes, step by step.
+
+## 2026-10-22 - Partner environment setup clarification (summary)
+
+User reports partner clone contains only .env.example and adding the key there did not work. Verified config.py reads backend/.env, not the example; process OPENAI_API_KEY takes precedence. Explained copying the template to backend/.env, configuring OPENAI_API_KEY locally, clearing any real key from the tracked example and restarting backend. Actual filename must not be .env.txt. Missing local venv requires fresh dependency setup. Requested exact error without credentials if failure remains. No credentials read or provider calls made.
+
+## 2026-10-22 - Advisor requests separate experimental diarization (summary)
+
+User reports tomorrow's evaluation and advisor's direction to show the previously
+excluded GPT diarization attempt as a service despite possible quality problems.
+User wants results separate from the sound source/English transcript, and mentions
+Nuance or recognizing the doctor's voice as possible alternatives. This explicitly
+reauthorizes the component and supersedes the earlier withdrawal. Alternatives
+remain proposals; no Nuance integration, voice enrollment or automatic doctor role
+identification was requested as a separate implementation in this step.
+
+Used OpenAI Docs skill and fetched the official transcription API reference.
+Confirmed gpt-4o-transcribe-diarize, diarized_json, automatic chunking, no prompt
+support, anonymous speaker labels and optional known-speaker samples (2-10s).
+Kept accepted source/English models/prompts unchanged. Explained to user that this
+stage uses its own rough text, not aligned preferred text, and costs an extra API
+request only on explicit Run. Speaker labels are not clinical roles; manual
+Doctor/Patient/Other/Unassigned mapping is supported instead of assuming all
+non-doctor speech is the patient. Nuance/local/known-reference options deferred.
+
+Added backend/main_app/diarization.py: independent speaker_runs SQLite table,
+GET result, POST explicit run/retry, and optimistic run/version role PUT. Uses
+existing stored audio, integrity check, backend key and single worker. Saves raw
+evidence/metadata before validating segments. Invalid bounds rejected (0.25s end
+rounding tolerance), overlap flagged without clipping. Completed/running duplicate
+requests reuse the same run. Failed requests require explicit retry and preserve
+previous attempt evidence; restart marks queued/processing failed, no resubmission.
+Main jobs/revisions/approvals/exports never written by this worker; concurrent main
+text editing/approval remains usable. Lifecycle blocks deletion during speaker work
+and purges speaker evidence with confirmed deletion. Original upload filename is
+sent; standalone helper remains compatible.
+
+Added frontend DiarizationPanel below normal review/export as a visibly separate
+experimental section. It displays speaker count, rough model words, timestamps,
+overlap warning, processing time, independent playback and manual role selectors.
+Play interval seeks original audio and stops approximately at its end; other audio
+players pause to avoid mixing playback. One detected voice gets a warning. Main
+transcript exports exclude this evidence; dedicated experimental JSON download
+includes it. Polling ignores requests predating a role/start mutation. No forced
+text alignment, crop ASR, extra English translation or timing correction editor.
+
+Validation: 104 selected backend checks pass (87 previous, 13 new experimental,
+4 diarization-helper). Covers approved text/history/export preservation, duplicate
+clicks, concurrent review/approval during blocked speaker call, active deletion,
+purge, stale/invalid roles, evidence retention on invalid response, explicit retry,
+changed/missing audio, quota/timeout isolation and restart without paid request.
+Eight frontend render checks pass including separate experimental labeling;
+production TypeScript/Vite build passes. Existing Starlette/httpx warning only.
+Browser inventory still empty; no browser playback/visual acceptance claimed.
+No real key read, paid request, real recording deletion, commit or push performed.
+
+Asked asynchronously which audio to use for the live billable test (earlier
+dummy-rec1 or user-run from app); response not yet received at this point.
+Live recording quality/performance remains pending selection/user run. Restart
+backend, refresh frontend, open an existing completed/approved recording in Reviews,
+then Run speaker detection; no upload/source/English rerun required. Added
+docs/experimental-diarization.md and updated README, AGENTS, scope and historical
+module-2 guide to reflect the new decision. Remaining prototype presentation
+changes await user's next directions.
+
+## 2026-10-23 - Frontend presentation copy cleanup (summary)
+
+User asks to remove explanatory text about models/components, unnecessary
+Consultation/Review captions, speaker-detection explanations and Experimental
+labels, plus the left sidebar Consultation workspace / Record conversations /
+Review every word slogan. Keep important titles, lines and the remaining design
+for prototype presentation; user will review before requesting further changes.
+
+Updated frontend/src/App.tsx: removed model-name cards/helper, page subtitles,
+bottom workspace explainer, recording-card explanatory subtitle/paragraph,
+language auto-detection caption, API account explanation, repeated export and
+processing captions. Retained titles, recorder/upload controls, filenames,
+metadata, consent and its enablement hint, important statuses/errors, stale-edit
+warnings, concise save-before-approval hint, revision/approval/export and storage
+actions. Completed draft/retry messages shortened. Empty states remain concise.
+
+Removed only the requested slogan block from AppShell sidebar; kept logo,
+navigation/counts, search, connectivity and user footer. DiarizationPanel now
+shows Speaker detection without model/subtitle/Experimental badge/explanation.
+Removed workflow/billing and transcript-separation captions; retained active/error
+states, counts, intervals/playback, overlap marker, single-speaker notice and
+Assigned role selector. Download renamed Download speaker JSON with neutral
+filename. Main/speaker separation and backend metadata remain unchanged; removing
+presentation labels does not establish diarization accuracy or acceptance.
+
+Adjusted existing render assertions for the renamed speaker section; no new
+tests needed for copy edits. Eight frontend checks pass, TypeScript/Vite build
+passes, git diff --check passes with existing line-ending notices. No backend
+implementation changes, live calls, key reads, data mutation, commit or push.
+AGENTS/current speaker guide updated to avoid stale UI-label instructions.
+User can refresh the running frontend and review appearance; actual visual
+approval remains theirs. Further prototype changes await their feedback.
+
+## 2026-10-23 - Prototype presentation and Claude slide prompt (summary)
+
+User approves frontend cleanup and requests advice for evaluator demo plus a Claude prompt describing the working transcriber prototype, focused on functionality rather than setup. Suggested a short doctor-workflow demonstration using prepared audio and a completed backup result: capture/upload, source and English, review/save/approve, separate speaker intervals/manual roles, export. Supplied a one-slide brief with workflow visual, implemented scope and speaker detection limitation plus short presenter notes. Do not claim automatic doctor identification, validated timing accuracy, offline inference, live transcription, FHIR/patient queues or production readiness. No code/model changes, credentials or paid requests. Slides and final demo recording remain user preparation.
+
+
+## 2026-10-23 - Align transcript editors (summary)
+
+User reports original and English transcript panels appear different sizes. Found original label still had a language subtitle after English subtitle was removed, offsetting textarea tops. Removed the remaining subtitle and gave both labels common line/minimum height. Existing equal-column grid and shared textarea sizing retained. Frontend production build checked; no backend or processing changes. User refresh/visual review next.
+
+
+## 2026-10-23 - Whether to demonstrate diarization (summary)
+
+User asks whether to show or remove speaker detection for prototype evaluation because main transcription is good but diarization needs further work. Recommended keeping it optional and separate, consistent with advisor's earlier request, while centering the demo on source/English, review, approval and export. Show a brief tested speaker example only, describe manual role assignment and remaining speaker/timing validation honestly; if unreliable, discuss implemented integration and observed limits rather than run it live. Do not claim accurate automatic doctor identification or aligned preferred transcripts. No application changes or removal authorized/performed.
+
+## 2026-11-07 - Report-first prototype audit and evidence plan (summary)
+
+User wants to prioritize the next FYP report deliverable before more development,
+asks to read PulsePak_Development_TODO and assess current prototype for Implementation/
+Test Cases, Results and Future Work chapters. Read the full TODO, current AGENTS,
+README/recent discussion, report-requirement mapping, code, test sources, offline
+implementation and saved experiment evidence. TODO splits Rabbi offline/integration,
+partner extraction, partner independent diarization and shared evaluation, with
+Nov11 target and Nov12 contingency only if allowed. User's report-first direction
+is not permission to implement all tracks during this audit.
+
+Confirmed actual baseline: React/TypeScript, FastAPI, SQLite/local audio, one local
+worker, accepted whole-recording source/English, joint text revisions/exact approval,
+selected-revision exports, deletion/replay safeguards and backend reliability.
+Independent speaker runs/manual roles exist separately. IndexedDB completed drafts,
+stable-ID queue and service-worker code exist; no completed browser acceptance log
+was identified. Clinical extraction/draft-review code is absent in this checkout;
+partner branches/work not assumed absent elsewhere. Old report-alignment tables
+are historical and must not be copied as current gap tables. Local approval is not
+authenticated clinical sign-off; web offline capability is not Android or offline AI.
+
+Preserved useful historical evidence: accepted backend source/English run
+3bb0e339 has output/prompt/DB audit and single 10.844s observation; speaker run
+fce5dcd3 documents missed/shifted turns (not DER); exact-selection sample eb3dedca
+has 18 user-confirmed turns with reviewed timing, not general automatic alignment.
+No complete frozen 12-clip benchmark, formal WER/translation results or clinical
+validation was found. Existing report figures are extracted historical PDF figures,
+not automatically current application screenshots. Browser-tests folder contains
+tool dependencies; that is not a passed-browser-test report.
+
+Reran the selected application regression set: 104 backend checks pass, 8 frontend
+Node/React static-render checks pass, TypeScript/Vite production build passes.
+One existing Starlette/httpx deprecation warning. The first evidence wrapper
+completed tests/build but failed printing a Unicode checkmark under cp1252 before
+saving summary. Fixed only its stdout encoding and reran to obtain complete
+logs/manifest. No application source fix was needed. Evidence uses mocked providers,
+synthetic recordings and temporary stores; no real key read, paid request, actual
+recording deletion or real application DB mutation. Logs/manifest remain in ignored
+outputs/report-audit/20261107; sanitized automated proof copied to
+docs/report-evidence/2026-11-07, including JUnit, logs, source manifest and summary.
+Tests are of dirty main working tree, not HEAD d9ddf6f alone. Source fingerprint,
+date and actual dependency environment recorded for reproducibility.
+
+Created docs/report-deliverable-plan.md: status table; chapter outline; 15 report
+test-case groups (not 15 extra automated tests); browser/screenshot requirements;
+formal linguistic/runtime evaluation plan; historical-evidence boundaries;
+achieved/partial/future mapping and Nov7-11 report-first sequencing. Proposed
+drafting Chapter 7 now, collecting manual browser evidence and frozen reference
+recordings in parallel, writing measured Chapter 9 results next, then Chapter 10
+and conditional Chapter 8. Add extraction/other extensions only after completed
+integration/evidence; unfinished work stays in-progress/future. No LaTeX report or
+external report repository edited, no new application module, no commit/push.
+
+Asked optional asynchronous scope question: document current prototype first and
+add verified extensions later, versus finish extensions before finalizing results.
+No reply at audit completion; current prototype is the planning baseline. Recommended
+next small milestone is Chapter 7 outline/formal manual case sheet and one recorded
+online acceptance walkthrough. Quantitative results await actual scoring; do not
+invent accuracy/time savings, DER, clinician review or a 12-clip actual count.
+
+## 2026-11-07 - Development-first correction and offline capability milestone (summary)
+
+User corrected the order: final prototype must include offline recording, separate
+diarization and clinical extraction before the report is finalized. Then explicitly
+asked to start offline capability. Earlier report-first recommendation is superseded.
+Proceed step by step with Track A now; no extraction/diarization implementation
+started in this turn. Asked whether partners own those tracks or all work is to be
+done here; no answer yet. Existing working transcription/review/export behavior,
+accepted prompts and backend are preserved.
+
+The preceding interrupted turn began local-save retry, queued-audio playback,
+per-record uploading state and recovery-triggered sync, but its browser check
+was stopped by Computer Use because it could not determine the active Windows
+browser URL with enough confidence for policy. Continued code work in this new
+authorized turn without controlling the unrelated Chrome page. Read current
+computer-use skill/guidance/confirmation rules. Browser inventory shows Chrome
+on an unrelated WordPress guide; asked user to open the safe local test preview
+before further browser interaction. Actual browser offline/microphone/reopen
+acceptance has not been executed or claimed.
+
+Offline implementation now strengthens existing IndexedDB v2 stores rather than
+creating a second queue. Completed drafts receive a stable recordingId before
+Send; legacy draft ID allocation is transactional across restored tabs. Queue
+transition validates the current draft and atomically adds pending bytes/removes
+the draft. Matching duplicates keep one ID and never overwrite stored audio;
+SHA-256 catches different bytes even at equal size. Different audio/metadata
+conflicts, stale-tab resurrection after receipt is blocked, and another tab's
+unsent draft cannot be silently overwritten. Existing v1 queued IDs/bytes survive
+upgrade. Blocked upgrade requests close late-opened connections.
+
+New sync.ts centralizes receipt-safe upload orchestration, retaining IDs and audio
+on network, conflict and malformed receipt failures. Only matching server receipt
+or confirmed-deleted-ID 410 permits local queue removal. No automatic paid-stage
+retry is added. Browser reconnect/manual sync and backend recovery without an OS
+online event trigger upload reconciliation. Added queued local audio playback,
+pending/uploading states, failed-save retry, startup-storage retry and local audio
+download fallback. Send remains disabled until a successful save; active recording
+and unsaved data retain beforeunload protection. Service worker v3 caches shell/
+logo/fonts and excludes API responses. Active microphone crash survival, unlimited
+storage, Android and offline inference are not claimed.
+
+Added fake-indexeddb 6.2.7 dev dependency for storage tests. Restricted npm install
+failed with cache EPERM; normal approved npm access succeeded. npm audit separately
+reports three high-severity development-tool findings involving Vite/PostCSS/
+source-map-js, no automatic fix offered; documented without forced upgrades.
+No browser/system security setting was changed. Added 12 Node IndexedDB/sync
+tests for migrations, restoration, cross-tab identity/conflicts, atomic rollback,
+quota/retry, network receipts, deletion/conflict and offline behavior; existing
+render suite now includes failed-save behavior (9 render tests total).
+
+Final 21 frontend checks pass and TypeScript/Vite production build passes. Build
+initially caught a default callback inferred as literal true instead of boolean;
+fixed its type and confirmed build. Service-worker VM cache test passes shell/font/
+logo precache, offline fallback, API bypass and selective own-cache cleanup. These
+are simulated storage/cache tests, not Chrome on-disk persistence or microphone
+acceptance. Backend unchanged; earlier 104-test baseline remains separate evidence
+and was not rerun merely for frontend edits.
+
+Created docs/offline-capability.md with behavior, boundaries, checks and 13 browser
+cases explicitly NOT RUN. Updated AGENTS/README and marked earlier report-plan
+sequence historical. Isolated production-build preview running at 127.0.0.1:8013
+from outputs/offline_preview_server.py, with synthetic records, independent fixture
+store and mocked provider only. Synthetic silence sample at
+outputs/offline-acceptance/sample.wav. No .env/key read, paid request, real patient
+audio/deletion/store mutation, commit or push. Test preview is not the real API
+service or speech-accuracy evidence. User asked to open it in Chrome; pending.
+Next is actual browser capture/persistence/reconnect acceptance, then the next
+authorized module after this milestone is accepted. Do not call offline complete
+until browser cases have recorded outcomes.
+
+## 2026-11-09 - Offline test commands and acceptance walkthrough (summary)
+
+User requests exact commands and things to check. Confirmed local ignored outputs/offline_preview_server.py exists, serves frontend/dist with synthetic/mock-provider backend on 8013. Instruct build production frontend, run isolated helper, load/reload online then DevTools Offline; test capture/pause/resume/stop/preview, draft refresh, queued refresh/playback, reconnect reconciliation and duplicate count. Mock transcripts are not speech accuracy evidence. Browser reopen/backend-down tests follow basic flow. Keep cache enabled, same origin, do not clear site data or refresh active recording. No tests executed or passed on user behalf in this instruction turn; browser acceptance still pending.
+
+
+## 2026-11-09 - Mock transcript clarification and shared review audio (summary)
+
+User reports audio bars for each selected recording and that the new offline
+recording saved/uploaded but displays sample transcript text. Confirmed port
+8013 helper deliberately returns fixed synthetic source/English through MockTransport.
+No real ASR was expected there; do not diagnose this as model/prompt regression.
+User report is partial offline capture/upload evidence, not complete refresh,
+reopen, duplicate-count or real-transcription acceptance. Asked whether audio
+issue is accumulating bars, previous audio, or one changing bar; answer pending.
+
+Changed review playback to one persistent ReviewAudio element, explicitly paused,
+loaded/reset and released on source change/unmount. Speaker interval buttons now
+seek/play that same main player, with bounded-stop listeners cleaned up on switch;
+removed independent speaker audio bar. Queued previews remain in their separate
+On this device section. No transcript/approval/export behavior changed.
+
+Added additive test_mode config flag (false normally) and true flag in isolated
+mock helper; frontend shows test-only banner that transcripts are fixed samples.
+Running helper needs restart for its config flag; production frontend needs reload.
+No silent switch to live billing. Real ASR remains backend 8001 with existing .env,
+production-style frontend preview 4173. These origins/stores are separate from
+8013, so prior test audio will not automatically appear in real service.
+
+Copied latest non-seed test recording losslessly to
+outputs/offline-acceptance/recovered-audio/offline-recording-0b50e486-096d-4a93-9c39-81088e167320.webm
+for the user's real upload. Verified against stored hash, refused differing target
+overwrite; original audio/database unchanged. No provider request, key read or
+real audio transmission by assistant. User can upload recovered audio manually
+through normal service; sending there uses API billing.
+
+21 frontend tests and production build passed; 26 targeted backend main app/OpenAI
+checks passed with existing Starlette/httpx warning. These are not visual browser
+or speech-accuracy evidence. Updated offline guide/AGENTS. No commit or push.
+
+## 2026-11-09 - Real-service offline acceptance walkthrough (summary)
+
+User asks how to verify offline capability with normal backend 8001 and production
+frontend preview 4173. Explained warming production shell online, keeping both
+servers running, Chrome Network Offline with Disable cache unchecked, offline
+capture/pause/resume/stop/playback, refresh after durable draft save, queue/refresh/
+local playback, then No throttling reconnect. Expected stable one-job upload followed
+by actual transcribing/translating/needs-review; check own words, review and export.
+Reconnection invokes real API billing; 8013 fixed-output mock is excluded. Server
+history need not be visible offline because private API results aren't cached;
+use device queue. Browser close/reopen is a separate later case; do not refresh
+active capture or clear site data. No new code, paid requests or tests performed
+by assistant. Full browser acceptance remains pending user's reported outcomes.
+
+## 2026-11-09 - Offline reload loses styling: cache correction (summary)
+
+User explicitly confirms real-service walkthrough checks 3, 4 and 5 passed:
+offline capture/preview, saved draft and queued-audio restoration, reconnect upload
+and actual transcription. Check 2 fails: after switching Chrome Network Offline
+and refreshing, styling disappears; returning online/reloading restores it. Marked
+covered manual cases USER-REPORTED PASS, offline page shell failed pending retest;
+other unexecuted cases remain open, provider request count not instrumented.
+
+Inspected old service worker: fixed shared v3 cache, network-first document writes
+separate from asset downloads, request/Vary-sensitive global cache lookup, ignored
+registration failure and no readiness indicator. HTTP check of real preview 4173
+confirmed CSS Vary: Origin. These mechanisms allow stylesheet misses or mixed-build
+HTML/assets; no browser network trace proves which caused the exact reported load.
+A first shell header probe failed from PowerShell quoting, not application code;
+replaced with a file-based Node HTTP check, which passed all ten production files.
+
+Replaced public/sw.js with a generated-build template. New scripts/build-sw.mjs
+collects exact built files, hashes assets+HTML+worker template for a unique release,
+and writes compiled dist/sw.js. npm run build now includes that generation step.
+Installer fetches/validates all resources and root asset links before activation;
+wrong CSS MIME, missing assets or racing HTML fail without replacing previous shell.
+Navigation stays with its complete cached release; public hashed assets use canonical
+header-independent cache lookup and cache-first behavior. API requests/mutations
+and arbitrary paths remain excluded. Keep two prior own releases for older tabs;
+leave unrelated caches and all IndexedDB audio/drafts/queue intact.
+
+Added useOfflineShell to register/update without stale script HTTP caching, wait
+for activation and query whether every precached file is present. On this device
+shows Preparing offline access / Offline ready / setup unavailable; old async probes
+cannot overwrite newer status. No forced reload that could lose active work.
+Removed silent main.tsx registration. Added eight regression cases to npm test:
+Vary/crossorigin asset access, mixed-release prevention, failed CSS/new-install
+fallback, HTML posing as CSS, race mismatch, truthful readiness, API bypass and
+bounded old-release retention. Twenty-nine frontend checks and production build
+pass; final release ce7a915c3b642bd0 precaches 10 files. Real static HTTP verification
+of preview 4173 matched the generated manifest and all MIME/resource responses;
+no browser visual acceptance or API inference was performed by assistant.
+
+Updated offline guide/ledger, README and AGENTS. Earlier standalone cache helper
+is historical; current regression suite is frontend/tests/service-worker.test.ts.
+User should return online, stop frontend preview, npm run build, restart fixed
+4173 preview, hard-refresh online once, wait Offline ready, then Network Offline
+and NORMAL Ctrl+R. Do not clear site data/IndexedDB or hard-refresh while offline.
+No key read, paid request, backend/model/prompt change, real data deletion, commit
+or push. Need user retest of offline styling before closing this defect.
+
+## 2026-11-09 - Offline shell retest accepted; deployment question (summary)
+
+User confirms the cache correction now works and asks whether offline capability
+will work after deployment. Marked OFF-01 user-reported passed after fix, without
+closing unexecuted edge cases. Explained deployment-compatible design subject to
+HTTPS, shipping npm production build with generated worker/assets, stable same
+origin/root paths and correct API reverse proxy, persistent backend storage and
+access controls. Current localhost-only bind/host/CORS and local single-worker
+prototype need deployment setup; no production-ready claim or deployment performed.
+First visit/setup must be online; subsequent completed capture/queue can be offline,
+but transcription/translation still need backend/provider connectivity. Verify same
+flow and release updates on final hosted domain/devices. Browser storage is per
+origin/device and quota/clearing/eviction limitations remain. Checked official MDN
+service-worker and storage guidance; no hosting purchase/provider choice, key read,
+paid processing or code behavior changes.
+
+## 2026-11-09 - Clinical extraction scope versus FHIR and deadline (summary)
+
+User provides a longer rehearsed consultation translation and asks whether clinical
+extraction should be added now or deferred with FHIR, given questionnaire scope and
+deadline. No implementation or module removal requested in this question. Reviewed
+Track B/deadline gates and actual PDF doctor requirements plus methodology 5.6-5.8.
+PDF read helper initially failed because bundled pypdf was inaccessible; standard
+MiKTeX pdftotext then needed normal Windows configuration access. Approved reader
+execution succeeded. Fresh PDF extraction places FR-D07/D08/D09 on printed 39 and
+sections 5.6-5.8 on printed 73-74; old mapping's physical-page offsets differ, so
+use section/printed references rather than copying historical PDF offsets.
+
+Transcript is chiefly history-taking; physical exam is announced at the end,
+not documented. It nevertheless has extractable stated symptoms, frequency/duration,
+negation, medication/procedure history and a chart value. Unanswered questions are
+not negative findings; unknown drug names/doses remain missing. Distinguish reported
+medicines from new prescriptions, relative dates from known encounter dates, and
+chart-mentioned data from independently measured values. Do not infer a diagnosis,
+physical examination result or questionnaire score from context.
+
+Recommended bounded evidence-backed clinical-history draft independently of FHIR,
+if minimum integrated review/version/testing can be finished before submission.
+Full clinical-record/FHIR platform remains later. Report 5.6 already calls for fixed
+JSON with evidence, assertion state and missing-data flags; 5.7 mapping and 5.8
+approval/publication are separate. A local draft is not a published clinical record
+or complete fulfillment of FHIR-linked requirements. Existing approved joint text
+revision can be input; if using English, identify evidence as translated and retain
+original alongside. Require editable saved draft versions/separate approval and
+stale-input handling. Diarization accuracy must not block this approved-text route.
+
+Deadline assessment: TODO targets Nov9 freeze/Nov11 submission, so avoid broad
+extraction scope or superficial JSON mockups. Include only after integrated end-to-
+end review plus negation/missing-medication/evidence/stale-input/approval/persistence
+checks and two role-play cases. If this gate cannot be met, defer transparently
+rather than label an incomplete feature complete. This is advice/proposed scope,
+not user acceptance of deferral or permission to begin coding in this turn.
+Partner's diarization resolution still needs separate inspection; no model/key/
+provider calls or application changes made. Do not store consultation details in
+this discussion log or infer clinical validation from the example.
+
+## 9 November 2026 - Publish offline capability before extraction
+
+User requests committing and pushing current work to GitHub main with the offline
+feature implemented, before starting extraction. Publish the existing offline
+persistence/queued sync, complete cached application shell and styling fix, along
+with earlier pending separate speaker-review/UI work and project documentation.
+No clinical extraction code is added in this milestone.
+
+Fresh pre-publication validation: 104 selected backend tests pass (one existing
+Starlette/httpx deprecation warning), 29 frontend checks pass, and the production
+build succeeds with a generated 10-resource offline manifest. Candidate-file audit
+finds no credential patterns, environment files or oversized files. User-reported
+offline browser passes and remaining acceptance cases stay recorded in the offline
+guide; this is not a public-deployment or clinical-validation claim.
+
+Use commit message: Implement offline recording and sync. Credentials, recordings,
+databases, dependency directories, build artifacts and local outputs stay excluded.
+Push normally to main and verify the remote commit before reporting completion.
+Next development milestone is bounded, evidence-backed clinical extraction with
+review/version handling; keep that work separate and proceed step by step.

@@ -41,9 +41,25 @@ async function response<T>(request: Promise<Response>): Promise<T> {
 }
 
 export type BackendConfig = {
+  test_mode?: boolean;
   configured: boolean; model: string; translation_model?: string; max_bytes: number;
   max_seconds: number; storage_warnings?: string[]
 }
+
+export type SpeakerRun = {
+  status: 'not_started' | 'queued' | 'processing' | 'completed' | 'failed'; model: string;
+  run_id?: string; version?: number; attempt?: number; elapsed_seconds?: number; error?: string;
+  speakers?: { id: string; label: string }[]; roles?: Record<string, string>;
+  segments?: { id: string; speaker: string; start: number; end: number; text: string; overlap: boolean }[];
+}
+export const getSpeakerRun = (id: string) => response<SpeakerRun>(fetch(`/api/jobs/${id}/diarization`))
+export const runDiarization = (id: string, retry = false) => response<SpeakerRun>(fetch(`/api/jobs/${id}/diarize`, {
+  method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ retry }),
+}))
+export const assignSpeakerRoles = (id: string, run_id: string, base_version: number, roles: Record<string, string>) =>
+  response<SpeakerRun>(fetch(`/api/jobs/${id}/diarization/roles`, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ run_id, base_version, roles }),
+  }))
 export const getConfig = () => response<BackendConfig>(fetch('/api/config'))
 export const getJobs = () => response<Job[]>(fetch('/api/jobs'))
 export const getJob = (id: string) => response<Job>(fetch(`/api/jobs/${id}`))

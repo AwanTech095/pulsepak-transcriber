@@ -1,0 +1,59 @@
+{
+  "date_utc": "2026-11-07T11:25:54.334282+00:00",
+  "finished_utc": "2026-11-07T11:26:17.497589+00:00",
+  "branch": "main",
+  "head": "d9ddf6f38d0e98557883cc32a7901bb4a8c5363e",
+  "dirty": true,
+  "source_sha256": "7b659b0fbc9e8653a805b0a6f7fdc12c4efdcd198f54e9f8bd4530432fce24f3",
+  "python": "3.12.5 (tags/v3.12.5:ff3bc82, Aug  6 2024, 20:45:27) [MSC v.1940 64 bit (AMD64)]",
+  "platform": "Windows-11-10.0.22000-SP0",
+  "packages": {
+    "pytest": "9.1.1",
+    "fastapi": "0.141.1",
+    "pydantic": "2.13.5",
+    "httpx": "0.28.1",
+    "av": "18.1.0",
+    "numpy": "2.5.3"
+  },
+  "provider_mode": "mocked; no live requests or credentials required",
+  "baseline_note": "Uncommitted working-tree source, not HEAD alone. Revalidate after final merge/freeze.",
+  "backend": {
+    "selected_checks": 104,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "by_module": {
+      "tests.test_experimental_diarization": 13,
+      "tests.test_backend_reliability": 19,
+      "tests.test_recording_lifecycle": 12,
+      "tests.test_versioned_export": 12,
+      "tests.test_versioned_review": 13,
+      "tests.test_main_app": 10,
+      "tests.test_main_openai": 16,
+      "tests.test_backend_check": 2,
+      "tests.test_openai_prompted_smoke": 3,
+      "tests.test_openai_smoke": 4
+    }
+  },
+  "checks": [
+    {
+      "name": "backend",
+      "exit_code": 0,
+      "log": "backend.log"
+    },
+    {
+      "name": "frontend-tests",
+      "exit_code": 0,
+      "log": "frontend-tests.log"
+    },
+    {
+      "name": "frontend-build",
+      "exit_code": 0,
+      "log": "frontend-build.log"
+    }
+  ],
+  "frontend_render_checks_passed": 8,
+  "browser_acceptance": "Not executed in this audit; evidence pending.",
+  "linguistic_evaluation": "No new provider calls or accuracy/latency benchmark executed.",
+  "exclusions": "Not whole repository suite, not clinical validation, not offline inference, not automatic doctor identification."
+}

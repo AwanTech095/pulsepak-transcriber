@@ -1,0 +1,19 @@
+
+> pulsepak-doctor-app@0.1.0 build
+> tsc -b && vite build
+
+vite v7.3.6 building client environment for production...
+transforming...
+✓ 37 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                            0.52 kB │ gzip:  0.32 kB
+dist/assets/mark_white-C91H73RS.png        9.78 kB
+dist/assets/plus-jakarta-0-udOW8rRD.ttf   63.34 kB
+dist/assets/plus-jakarta-3-Bt8SGVSa.ttf   63.34 kB
+dist/assets/plus-jakarta-4-0G5PVBiQ.ttf   63.37 kB
+dist/assets/plus-jakarta-1-qyw_9g6K.ttf   63.40 kB
+dist/assets/plus-jakarta-2-QNVXA91K.ttf   63.41 kB
+dist/assets/index-BszhvI1w.css            23.22 kB │ gzip:  5.49 kB
+dist/assets/index-CytDpcOX.js            264.31 kB │ gzip: 81.91 kB
+✓ built in 1.35s

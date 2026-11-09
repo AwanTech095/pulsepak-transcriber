@@ -72,6 +72,11 @@ class Lifecycle:
             job = json.loads(row[0])
             if job['status'] in {'queued', 'processing', 'deleting'}:
                 raise HTTPException(409, 'Wait for active processing or deletion to finish before deleting this recording.')
+            has_speakers = conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='speaker_runs'").fetchone()
+            if has_speakers:
+                speaker_row = conn.execute('SELECT payload FROM speaker_runs WHERE job_id=?', (job_id,)).fetchone()
+                if speaker_row and json.loads(speaker_row[0])['status'] in {'queued', 'processing'}:
+                    raise HTTPException(409, 'Wait for experimental speaker detection to finish before deleting this recording.')
             if job.get('review_version') != base_version:
                 raise HTTPException(409, 'The saved review changed. Reload it before confirming deletion again.')
             previous = job.get('deletion') or {}
@@ -86,6 +91,8 @@ class Lifecycle:
                 conn.execute('BEGIN IMMEDIATE')
                 conn.execute('DELETE FROM transcript_review_events WHERE job_id=?', (job_id,))
                 conn.execute('DELETE FROM transcript_revisions WHERE job_id=?', (job_id,))
+                if has_speakers:
+                    conn.execute('DELETE FROM speaker_runs WHERE job_id=?', (job_id,))
                 conn.execute('DELETE FROM jobs WHERE id=?', (job_id,))
                 # UUID/time only: reject stale offline reuploads without retaining text.
                 conn.execute('INSERT OR IGNORE INTO recording_tombstones VALUES (?, ?)',

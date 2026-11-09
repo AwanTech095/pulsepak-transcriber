@@ -21,7 +21,7 @@ FORMATS = {".wav": "audio/wav", ".mp3": "audio/mpeg", ".mp4": "video/mp4",
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def transcribe_once(audio: Path, api_key: str, timeout=600, transport=None, language=None):
+def transcribe_once(audio: Path, api_key: str, timeout=600, transport=None, language=None, upload_filename=None):
     """Exactly one HTTP request. A timeout never triggers an automatic resubmission."""
     started = perf_counter()
     data = {"model": MODEL, "response_format": "diarized_json", "chunking_strategy": "auto"}
@@ -33,7 +33,7 @@ def transcribe_once(audio: Path, api_key: str, timeout=600, transport=None, lang
             response = client.post(ENDPOINT,
                 headers={"Authorization": f"Bearer {api_key}"},
                 data=data,
-                files={"file": (audio.name, recording, FORMATS[audio.suffix.lower()])})
+                files={"file": (upload_filename or audio.name, recording, FORMATS[audio.suffix.lower()])})
     elapsed = round(perf_counter() - started, 3)
     if response.status_code != 200:
         hints = {400: "Check the supported audio format and request parameters.",
