@@ -1,0 +1,128 @@
+{
+  "fixture_kind": "hand_authored_synthetic_not_model_output",
+  "source_text": "Patient: I have a sore throat. I am not sure whether I am allergic to Medicine B.\nClinician: On examination, the throat is red. My assessment is a sore throat. Take Medicine A, one tablet by mouth twice daily for three days. Return in three days.",
+  "expected_draft": {
+    "schema_version": "1.0",
+    "status": "draft",
+    "provenance": {
+      "job_id": "synthetic-plan",
+      "transcript_revision": 1,
+      "input_kind": "approved_english_translation",
+      "input_sha256": "11c51cd262bae3a0570cb72207b3c9d441e83cf189f5a48bb77b13543aaf14f3",
+      "extractor": "hand-authored-fixture",
+      "prompt_version": "fixture-only-v1"
+    },
+    "content": {
+      "patient_information": [],
+      "presenting_complaints": [
+        {
+          "assertion": "present",
+          "context": null,
+          "evidence": [
+            {
+              "quote": "I have a sore throat.",
+              "start": 9,
+              "end": 30
+            }
+          ],
+          "missing_details": [],
+          "field": "main_complaint",
+          "value": "Sore throat"
+        }
+      ],
+      "symptom_details": [],
+      "medical_history": [],
+      "surgical_procedure_history": [],
+      "medications": [
+        {
+          "assertion": "present",
+          "context": null,
+          "evidence": [
+            {
+              "quote": "Take Medicine A, one tablet by mouth twice daily for three days.",
+              "start": 160,
+              "end": 224
+            }
+          ],
+          "missing_details": [],
+          "description": "Explicit instruction for fictional Medicine A",
+          "name": "Medicine A",
+          "dose": "one",
+          "unit": "tablet",
+          "route": "by mouth",
+          "frequency": "twice daily",
+          "duration": "three days",
+          "use": "explicit_plan"
+        }
+      ],
+      "allergies": [
+        {
+          "assertion": "uncertain",
+          "context": null,
+          "evidence": [
+            {
+              "quote": "I am not sure whether I am allergic to Medicine B.",
+              "start": 31,
+              "end": 81
+            }
+          ],
+          "missing_details": [
+            "reaction"
+          ],
+          "field": "medicine_allergy",
+          "value": "Possible allergy to Medicine B"
+        }
+      ],
+      "measurements": [],
+      "examination_findings": [
+        {
+          "assertion": "present",
+          "context": "Explicitly stated by clinician.",
+          "evidence": [
+            {
+              "quote": "On examination, the throat is red.",
+              "start": 93,
+              "end": 127
+            }
+          ],
+          "missing_details": [],
+          "field": "throat_appearance",
+          "value": "Red throat"
+        }
+      ],
+      "stated_assessments": [
+        {
+          "assertion": "present",
+          "context": "Explicit clinician assessment; no inferred diagnosis.",
+          "evidence": [
+            {
+              "quote": "My assessment is a sore throat.",
+              "start": 128,
+              "end": 159
+            }
+          ],
+          "missing_details": [],
+          "field": "assessment",
+          "value": "Sore throat"
+        }
+      ],
+      "investigations": [],
+      "instructions_follow_up": [
+        {
+          "assertion": "present",
+          "context": null,
+          "evidence": [
+            {
+              "quote": "Return in three days.",
+              "start": 225,
+              "end": 246
+            }
+          ],
+          "missing_details": [],
+          "field": "follow_up",
+          "value": "Return in three days"
+        }
+      ]
+    }
+  }
+}

@@ -2,8 +2,10 @@ import type { ReactNode } from 'react'
 import logo from '../assets/mark_white.png'
 import { Icon } from './Icon'
 
+export type WorkspaceView = 'consultations' | 'reviews' | 'clinical'
+
 export function AppShell({ view, onNavigate, reviewCount, connected, offline, search, setSearch, refresh, disabled, children }: {
-  view: 'consultations' | 'reviews'; onNavigate: (view: 'consultations' | 'reviews') => void;
+  view: WorkspaceView; onNavigate: (view: WorkspaceView) => void;
   reviewCount: number; connected: boolean; offline: boolean; search: string; setSearch: (value: string) => void;
   refresh: () => void; disabled: boolean; children: ReactNode
 }) {
@@ -17,6 +19,8 @@ export function AppShell({ view, onNavigate, reviewCount, connected, offline, se
         <button className={view === 'reviews' ? 'on' : ''} aria-current={view === 'reviews' ? 'page' : undefined}
           disabled={disabled} onClick={() => onNavigate('reviews')}><Icon name="clipboard" />Reviews
           {!!reviewCount && <span className="cnt">{reviewCount}</span>}</button>
+        <button className={view === 'clinical' ? 'on' : ''} aria-current={view === 'clinical' ? 'page' : undefined}
+          disabled={disabled} onClick={() => onNavigate('clinical')}><Icon name="file" />Clinical draft</button>
       </nav>
       <div className="user"><div className="av"><Icon name="user" size={20} /></div>
         <div><b>Doctor workspace</b><small>Local prototype</small></div></div>

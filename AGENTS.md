@@ -1,5 +1,88 @@
 # Shared project context
 
+- CURRENT 10 November publication: user reports clinical extraction works
+  correctly and explicitly requests pushing it to GitHub. Publish clinical schema,
+  standalone/backend integration, persistent versioned review/separate approval,
+  compact dedicated frontend, synthetic fixtures/tests and documentation to main.
+  Fresh pre-publication checks: 173 selected backend tests, 48 frontend checks,
+  production build and candidate credential/file audit pass. User-reported live
+  functional acceptance is recorded; independent visual QA remains unavailable.
+  Credentials, actual consultation audio/transcripts, DBs, outputs and builds stay
+  ignored. Commit message: Implement clinical extraction and versioned draft review.
+  Normal push only; verify the remote SHA before reporting completion.
+
+- CURRENT 10 November compact clinical design: user confirms all previous
+  integrated clinical workflow checks pass on their recording, then requests a
+  cleaner separate page and no English evidence in the interface. Added #clinical
+  sidebar page and recording selector; Reviews only links to it. Section navigation
+  shows one clinical group at a time, compact rows expand via Edit, optional details
+  and version history collapse. Evidence/quotes remain stored and validated but
+  are not rendered or editable here; existing fact edits preserve their evidence.
+  Current page edits/removes extracted items rather than adding ungrounded items.
+  Palette, saved versions, separate approval and unsaved/stale guards retained.
+  48 frontend checks/build pass. No backend/key/provider changes or paid calls.
+  Browser inventory still has no host/native connection, so new layout visual QA
+  remains user review. Earlier integrated functional acceptance is user-reported,
+  not independent clinical validation. No commit/push. See clinical-review-ui.md.
+
+- CURRENT 9 November clinical review + UI: user explicitly authorized completing
+  editing/version history/separate approval AND frontend integration together.
+  Added independent clinical review state/events, immutable saved corrections,
+  exact-version optimistic approval, atomic invalidation during transcript saves,
+  and lazy adoption of prior initial drafts without regenerating or approving.
+  ClinicalPanel is integrated into Reviews, with grouped editing/evidence/history,
+  source snapshots and stale/conflict/read-only states. Unsaved clinical edits warn
+  before leaving/switching and prevent deletion; polling preserves local dirty text.
+  Existing backend results load without another model request. Same key/prompts.
+  173 selected backend tests and 44 frontend checks pass; production build passes.
+  Computer Use skill read and initialized, but native pipe was unavailable (os error
+  2); browser fallback inventory also reports browser access host unavailable.
+  No browser interaction/visual QA or paid request was performed. Actual integrated
+  UI acceptance is pending user test. See docs/clinical-review-ui.md. No commit/push.
+
+- CURRENT 9 November backend extraction acceptance: user confirms inspecting
+  review.html for their shared recording and reports the result works correctly.
+  Record as a user-reported live pass on that sample, not a scored multi-specialty
+  or clinical validation. Generation/storage milestone accepted for that sample.
+  Next milestone remains editable/versioned clinical review with separate exact-
+  version approval, then frontend integration. No implementation requested in this
+  confirmation alone; no new provider call or application change made.
+
+- CURRENT 9 November extraction milestone 3: user reports standalone output
+  looks good and authorizes next step. Implemented approved-input backend generation
+  and SQLite storage via ClinicalRuns, four clinical-extraction routes, lifecycle
+  cleanup and backend test helper. Actual default DB is data/main_app/jobs.sqlite3
+  relative to REPO ROOT, correcting earlier backend/data path. Separate run rows and
+  immutable initial draft revisions retain raw/model output and approved snapshots.
+  Duplicate starts reuse runs; failed retries target exact run IDs; stale source
+  detection includes original-only edits; queued changed input cancels before billing.
+  Restart marks interrupted runs failed without retry; confirmed deletion cleans
+  run/draft data after active processing. No preferred transcript/approval changes.
+  160 selected backend checks passed, including existing regression suites; final
+  36-test persistence/lifecycle recheck passed after transactional constructor addition. No live
+  paid request or actual user DB/key access. Clinical editing/version approval and
+  frontend are next milestones, not implemented yet. See backend-clinical-extraction.md.
+
+- CURRENT 9 November extraction milestone 2: standalone check_clinical_extraction.py
+  implemented with GPT-4.1-mini strict structured output. Reads existing backend
+  key only on live runs; fixture/file dry runs read no key and make no requests.
+  Quote-only wire schema derives from canonical contract; local exact unique
+  matching assigns offsets. Invalid/ambiguous quotes, malformed/refused/truncated
+  responses and missing null-detail flags reject without retry. Outputs saved in
+  ignored outputs/clinical-extraction, including raw response and review.html on
+  success. Input explicitly unverified file text, no fake approved provenance.
+  57 focused backend checks pass; no live/paid request, database migration, app
+  routes or UI integration. User live quality review is next; see standalone guide.
+
+- CURRENT 9 November extraction milestone 1: user authorized schema and sample
+  outputs only. Added main_app/clinical_schema.py, strict content/draft contract,
+  exact quote spans/hash validation, two synthetic history/plan JSON fixtures,
+  exported JSON Schema and docs/clinical-extraction-schema.md. No provider calls,
+  routes, persistence migration or UI changes. Fixtures are hand-authored, not
+  measured model results. Next step is standalone extraction after schema review.
+  Future draft persistence uses existing backend/data/main_app/jobs.sqlite3 with
+  separate run/revision/event tables; not implemented in this milestone.
+
 - CURRENT 9 November publication: user explicitly requests committing and pushing
   current prototype work to main before clinical extraction. Commit message:
   Implement offline recording and sync. Includes offline persistence/sync and

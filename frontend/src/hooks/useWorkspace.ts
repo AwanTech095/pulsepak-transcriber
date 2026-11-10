@@ -17,6 +17,7 @@ export function useWorkspace() {
   const [consent, setConsent] = useState(false)
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
+  const [clinicalState, setClinicalState] = useState({ dirty: false, busy: false })
   const [syncingNow, setSyncingNow] = useState(false)
   const [localReady, setLocalReady] = useState(false)
   const [capture, setCapture] = useState<CaptureDraft | null>(null)
@@ -172,14 +173,15 @@ export function useWorkspace() {
   const deleting = selected?.status === 'deleting' || selected?.status === 'cleanup_failed'
 
   useEffect(() => {
-    if (!dirty && !['starting', 'recording', 'paused'].includes(rec.state) && (!capture || draftSaved)) return
+    if (!dirty && !clinicalState.dirty && !['starting', 'recording', 'paused'].includes(rec.state) && (!capture || draftSaved)) return
     const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = '' }
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
-  }, [dirty, rec.state, capture, draftSaved])
+  }, [dirty, clinicalState.dirty, rec.state, capture, draftSaved])
 
   function selectJob(id: string | null) {
-    if (id !== selectedId && dirty && !window.confirm('Discard unsaved transcript edits and switch recordings? Saved revisions will remain.')) return false
+    if (clinicalState.busy) return false
+    if (id !== selectedId && (dirty || clinicalState.dirty) && !window.confirm('Discard unsaved transcript or clinical draft edits and switch recordings? Saved revisions will remain.')) return false
     if (id !== selectedId) loadedReview.current = null
     setSelectedId(id)
     return true
@@ -239,7 +241,7 @@ export function useWorkspace() {
   }
 
   async function removeRecording() {
-    if (!selected || busy || (!deleting && (dirty || stale))) return
+    if (!selected || busy || clinicalState.busy || clinicalState.dirty || (!deleting && (dirty || stale))) return
     if (!window.confirm(`Delete "${selected.filename}" from this server, including audio, transcripts, revisions and model results? This cannot be undone. Downloaded copies are not removed.`)) return
     setBusy(true)
     try {
@@ -265,7 +267,8 @@ export function useWorkspace() {
   }
 
   return { online, connected, config, pending, jobs, selected, selectedId, selectJob,
-    language, setLanguage, consent, setConsent, message, setMessage, busy, syncingNow, localReady,
+    language, setLanguage, consent, setConsent, message, setMessage, busy: busy || clinicalState.busy, syncingNow, localReady,
+    clinicalDirty: clinicalState.dirty, setClinicalState,
     capture, draftSaved, draftSaveError, storageError, uploadingId, restoreLocalDraft,
     retrySaveCapture: () => capture ? rememberCapture(capture) : Promise.resolve(),
     submitted, setSubmitted, rec, chooseFile, sendCapture, discardCapture,

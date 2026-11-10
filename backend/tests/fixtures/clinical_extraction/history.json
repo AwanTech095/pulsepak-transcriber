@@ -1,0 +1,135 @@
+{
+  "fixture_kind": "hand_authored_synthetic_not_model_output",
+  "source_text": "Patient: I am 60 years old. I came because I could not pass urine last night. My stream has been weak for two years. I do not have diabetes. I take a blood pressure tablet, but I do not know its name or dose.\nClinician: The chart records 700 ml in the catheter bag. I will examine you next.",
+  "expected_draft": {
+    "schema_version": "1.0",
+    "status": "draft",
+    "provenance": {
+      "job_id": "synthetic-history",
+      "transcript_revision": 1,
+      "input_kind": "approved_english_translation",
+      "input_sha256": "db228cd52d6509f2fd1d910030da5f8f2f1901fc26c2ae98023492fc19f25111",
+      "extractor": "hand-authored-fixture",
+      "prompt_version": "fixture-only-v1"
+    },
+    "content": {
+      "patient_information": [
+        {
+          "assertion": "not_applicable",
+          "context": null,
+          "evidence": [
+            {
+              "quote": "I am 60 years old.",
+              "start": 9,
+              "end": 27
+            }
+          ],
+          "missing_details": [],
+          "field": "age",
+          "value": "60 years"
+        }
+      ],
+      "presenting_complaints": [
+        {
+          "assertion": "present",
+          "context": null,
+          "evidence": [
+            {
+              "quote": "I came because I could not pass urine last night.",
+              "start": 28,
+              "end": 77
+            }
+          ],
+          "missing_details": [],
+          "field": "reason_for_attendance",
+          "value": "Unable to pass urine last night"
+        }
+      ],
+      "symptom_details": [
+        {
+          "assertion": "present",
+          "context": null,
+          "evidence": [
+            {
+              "quote": "My stream has been weak for two years.",
+              "start": 78,
+              "end": 116
+            }
+          ],
+          "missing_details": [],
+          "field": "urinary_stream",
+          "value": "Weak stream for two years"
+        }
+      ],
+      "medical_history": [
+        {
+          "assertion": "denied",
+          "context": null,
+          "evidence": [
+            {
+              "quote": "I do not have diabetes.",
+              "start": 117,
+              "end": 140
+            }
+          ],
+          "missing_details": [],
+          "field": "diabetes",
+          "value": "Diabetes"
+        }
+      ],
+      "surgical_procedure_history": [],
+      "medications": [
+        {
+          "assertion": "present",
+          "context": null,
+          "evidence": [
+            {
+              "quote": "I take a blood pressure tablet, but I do not know its name or dose.",
+              "start": 141,
+              "end": 208
+            }
+          ],
+          "missing_details": [
+            "name",
+            "dose",
+            "unit",
+            "route",
+            "frequency",
+            "duration"
+          ],
+          "description": "Reported blood pressure tablet",
+          "name": null,
+          "dose": null,
+          "unit": null,
+          "route": null,
+          "frequency": null,
+          "duration": null,
+          "use": "reported_history"
+        }
+      ],
+      "allergies": [],
+      "measurements": [
+        {
+          "assertion": "present",
+          "context": "Value stated from the chart, not measured by the application.",
+          "evidence": [
+            {
+              "quote": "The chart records 700 ml in the catheter bag.",
+              "start": 220,
+              "end": 265
+            }
+          ],
+          "missing_details": [],
+          "name": "Catheter bag urine volume",
+          "value": "700",
+          "unit": "ml",
+          "source": "chart_mentioned"
+        }
+      ],
+      "examination_findings": [],
+      "stated_assessments": [],
+      "investigations": [],
+      "instructions_follow_up": []
+    }
+  }
+}

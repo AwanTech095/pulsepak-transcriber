@@ -3017,3 +3017,299 @@ databases, dependency directories, build artifacts and local outputs stay exclud
 Push normally to main and verify the remote commit before reporting completion.
 Next development milestone is bounded, evidence-backed clinical extraction with
 review/version handling; keep that work separate and proceed step by step.
+
+## 9 November 2026 - Proposed clinical extraction fields and staged plan
+
+User asks for the implementation plan and fields before coding. Proposed scope is
+an English structured clinical-history draft based on the exact saved approved
+English transcript revision, with original text available alongside. This extends
+the TODO minimum with explicitly spoken basic history/context fields; no patient
+registry or FHIR integration is required. Fields remain optional and empty/null
+when absent, with denied/uncertain distinguished from not mentioned.
+
+Proposed groups: stated patient details; presenting complaint and symptom history
+with onset/duration/frequency/severity; past conditions/procedures/allergies;
+reported medication history with available name/dose/unit/route/frequency/duration;
+explicit measurements with units and source context; explicitly stated diagnoses,
+examination findings, investigations, clinician instructions and follow-up only.
+An announced examination is not an examination finding; historical medicine is
+not a new prescription. Avoid inferred diagnoses, automatic questionnaire scores,
+guessed drug names/doses and forced Doctor/Patient identities from diarization.
+
+Each extracted item needs an exact supporting quote/location in the chosen input,
+assertion status where applicable, missing detail flags, provenance/configuration
+and input revision. Quote matching checks text grounding, not clinical truth.
+Proposed implementation order: small schema and fixtures first; standalone real
+extraction test after that is checked; backend generation/storage tied to approved
+input; separate editable/versioned review/approval with stale-input handling;
+then two integrated role-play recordings and negative/failure/persistence tests.
+Reuse the existing GPT-4.1-mini backend integration as a proposed initial provider;
+no paid calls or model changes performed. The plan is a proposal, not implemented
+functionality or clinician-validated field requirements. Only this discussion log
+changed in this planning turn. Next step is schema/fixtures, step by step.
+
+## 9 November 2026 - Extraction milestone 1: schema and sample outputs
+
+User approved starting with schema/sample outputs and asked where data is stored.
+Implemented a strict Pydantic v1.0 clinical content contract with twelve groups,
+medication and measurement structures, assertion/context/missing-details fields,
+required exact quotes and code-point offsets. Backend-owned draft metadata ties
+content to an input revision and UTF-8 SHA-256. Hash/span validation is explicit;
+this checks grounding, not clinical truth or database approval state.
+
+Added two hand-authored synthetic JSON fixtures (history and plan) and a generated
+JSON Schema under backend/tests/fixtures/clinical_extraction. Examples include
+explicit denial, uncertain allergy, unnamed medication, chart provenance and an
+examination announced but not yet performed. No supplied consultation details or
+real patient information copied into fixtures. They are target examples, not
+actual provider results. Added docs/clinical-extraction-schema.md describing
+fields, evidence semantics, fixtures and staged storage design.
+
+Initially fixtures are files in Git. Future generated drafts will use the existing
+local backend/data/main_app/jobs.sqlite3 (or configured data directory), with
+separate extraction runs, clinical revisions and approval events. No database
+migration, live extraction, endpoint or UI is added now. Persistence/versioning,
+separate approval and stale-input enforcement remain later milestones.
+
+Focused validation: 16 clinical-schema tests pass, covering fixture round trips,
+denied versus missing data, bad/missing evidence, changed source, strict contract
+failures and Unicode offset/whitespace behavior; published JSON Schema matches
+Python. No paid API calls. Next step: inspect this schema/examples, then implement
+the standalone extraction test. Current changes have not been committed/pushed.
+
+## 9 November 2026 - Extraction milestone 2: isolated request and validation
+
+User authorized the next sequential milestone after schema/examples. Implemented
+backend/check_clinical_extraction.py, main_app/clinical_extraction.py and a separate
+versioned clinical_extraction_v1 prompt. GPT-4.1-mini request uses strict JSON Schema
+on Chat Completions, store=false, one request with no retries or redirects. Existing
+source transcription/translation prompts, app routes and database remain unchanged.
+
+Used the OpenAI Docs skill and fetched official Structured Outputs and GPT-4.1-mini
+pages to verify request format and support. No key tool was available; the runner
+reuses backend config load_openai_key for user-initiated live runs, with no repeated
+key entry. Only mocked HTTP and key-free dry runs were executed in this turn.
+
+Model emits exact quotes only. The wire schema derives from ClinicalContent;
+local code finds each unique quote, assigns Unicode offsets and validates the
+canonical schema. Missing/ambiguous evidence rejects the run, never fuzzy-matches
+or assigns the first repeated occurrence. Null medicine details and unknown units
+need missing flags. These checks do not prove clinical meaning or completeness.
+
+CLI accepts synthetic fixture source only or a saved UTF-8 English transcript;
+file inputs are explicitly unverified, not approved database revisions. It saves
+request/source snapshots, hashes, response/available usage, validation and successful
+canonical content plus a read-only escaped review.html in ignored timestamped
+outputs/clinical-extraction folders. Raw responses survive content rejection;
+failures/refusals/truncation/schema errors/connection errors never trigger a paid
+retry. No draft approval, clinical record or database persistence is claimed.
+
+Added docs/clinical-extraction-standalone.md, updated schema guide and added focused
+mock tests. Validation: 57 checks pass across clinical schema/extraction and existing
+main OpenAI adapter tests; one existing Starlette/httpx deprecation warning. History
+and plan CLI dry runs pass without reading credentials, network or creating output
+files. git diff --check passes. Real account access/model quality still untested.
+No commit/push requested this turn. Next action: user runs one fixture or saved
+English transcript, then reviews clinical facts/evidence/omissions before backend
+approved-revision integration, storage and clinical draft review are implemented.
+
+## 9 November 2026 - Clarification: fixed groups, transcript-dependent facts
+
+User asks whether extraction fields are generated automatically or predefined,
+and whether the module is limited to urology. Clarified that the twelve main
+clinical groups and medication/measurement structures are predefined. Individual
+fact field names and values are extracted from the supplied transcript: symptoms,
+history and instructions vary by conversation. The history fixture is an example,
+not a urology template sent to the model. The prompt has no fixed urology-only
+questionnaire. A flu-related conversation can populate the same general groups
+with its explicitly stated information; unmentioned groups stay empty and nothing
+is inferred as denied. No new schema is needed for each condition, although future
+specialty-specific detail or scoring may require deliberate extension. General
+structure does not establish quality across specialties; live quality testing is
+still pending. No model request, code change or database action this turn.
+
+## 9 November 2026 - Extraction milestone 3: approved-input backend storage
+
+User reports evaluating the standalone extraction result and finding it good for
+now, and asks to proceed. Implemented the next scoped milestone: generation from
+the exact saved approved joint transcript revision plus persistent initial clinical
+draft storage. Did not start the separate clinical editing/approval UI milestone.
+User's result is accepted as a user-reported quality observation, not an independently
+scored clinical evaluation or confirmation across all medical specialties.
+
+Added main_app/clinical_runs.py and app routes for starting extraction, latest run,
+history summaries and selected historical detail. Request requires current review
+version and saved approved revision; client-supplied unsaved text is rejected.
+Snapshots include exact source and English text, approval context and hashes.
+The same standalone prompt, GPT-4.1-mini adapter and quote validation are reused.
+No source/translation prompt, preferred text, transcript approval or export changes.
+
+Created clinical_extraction_runs and clinical_draft_revisions tables transactionally
+and idempotently. Existing actual default DB is data/main_app/jobs.sqlite3 relative
+to the repository root; earlier backend/data/main_app discussion was inaccurate.
+Docs are corrected. Run status/evidence update during processing, but prior run
+identities remain history; successful initial draft revision 1 is immutable and
+separate from the raw response. Clinical drafts have no inherited approval.
+
+Duplicate requests reuse an active/completed matching run. Failed attempts require
+targeted explicit retry IDs, including protection against delayed duplicate retries
+after a second failure. Source changes while queued cancel before a paid request;
+in-flight output remains tied to the old revision and is displayed stale, including
+original-only edits. Restart recovers interrupted runs as failed without retry.
+Lifecycle deletion waits for active extraction and then purges clinical run/draft
+records along with the existing recording data and retains only its tombstone.
+
+Added backend/check_main_clinical_extraction.py: read-only --list, start for one
+approved --job-id, or read-only --resume of saved test metadata. Uses the running
+backend/key rather than reading credentials itself, never auto-approves, never
+reuploads audio. Successful local outputs include clinical-draft.json and escaped
+review.html with accurate backend provenance/stale notice. Main app frontend remains
+unchanged. Added backend-clinical-extraction guide and updated prior schema/CLI docs.
+
+Validation: 160 selected mocked backend checks pass across new schema/extraction/
+persistence/helper tests and existing main-app/OpenAI/speaker/review/export/lifecycle/
+reliability suites. One pre-existing Starlette/httpx deprecation warning. An export
+comparison initially failed solely on its changing export timestamp; corrected the
+test to compare content and approval metadata while excluding only that timestamp.
+A final focused 36-test clinical/lifecycle rerun passes after transactional table
+creation; backend helper --help and git diff --check also pass.
+No live API requests, actual user DB/key reads, deployment, commit or push in this
+turn. User should restart backend, save/approve a recording, list its UUID and run
+the backend helper, then inspect the persisted result. Next milestone: editable
+clinical versions, separate exact-version clinical approval and frontend integration.
+
+## 9 November 2026 - User verifies backend extraction sample
+
+User confirms checking the backend-generated review.html for the shared recording
+and says it works correctly. Recorded as user-reported live acceptance of the
+approved-input extraction/storage milestone on that recording. No independent
+artifact inspection or accuracy scoring performed in this confirmation turn; do
+not generalize it to all consultations or claim clinical validation.
+
+Next scoped milestone is editable clinical draft review, saved versions, separate
+exact-version approval and stale-input safeguards, followed by frontend integration.
+Confirmation alone does not request implementing the next milestone immediately.
+Only project context/discussion notes changed. No patient details logged, provider
+requests, key/database access, application code changes, tests, commit or push.
+
+## 9 November 2026 - Clinical draft editing, approval and frontend integration
+
+User explicitly asks to implement the planned clinical editing/version/approval
+features and connect them to the frontend so they can test the integrated behavior.
+This authorizes both layers in this step; earlier step-by-step constraints are
+preserved by keeping unrelated modules, FHIR and model/prompt changes out.
+
+Backend: ClinicalRuns now stores independent clinical_reviews and immutable
+clinical_review_events alongside the existing extraction runs/draft snapshots.
+Added versioned clinical save, exact-current-version approval and revisions/events
+endpoints. Reviewed content must keep valid source evidence and missing-detail
+flags. Optimistic checks cover clinical review version, transcript review version,
+current approved input and latest completed run. Original generated revision and
+raw response remain intact. Unchanged saves preserve approval; changed saved
+clinical content creates a new version requiring fresh approval. Source/English
+transcript edits clear current clinical approval in the same SQLite transaction;
+prior content and approval/invalidation events remain history. Old initial drafts
+are adopted lazily once, without model calls or inherited approval. Recording
+deletion also purges clinical review state/events. Tightened whitespace-only fact
+and evidence rejection. Updated backend helper HTML to report actual approval.
+
+Frontend: added ClinicalPanel, typed clinical API and a testable editor reducer.
+Reviews loads existing extraction results and supports explicit generate/targeted
+retry, grouped field/item/quote editing, save, approval, prior extraction/version
+selectors, original+English evidence snapshots and history. Product captions do
+not expose model/provider explanations. Historical versions are read-only and
+never borrow current approval labels. Unique exact quotes get local Unicode
+code-point offsets. Missing nullable medicine fields keep explicit missing flags.
+Polling cannot overwrite dirty clinical edits after another session saves. Stale
+input, remote conflicts, unsaved transcript edits and offline state block writes.
+Workspace selection/navigation/close guard unsaved clinical edits, and deletion
+is disabled while such edits exist. No clinical offline-durability claim is made.
+
+Validation: 173 selected mocked backend tests pass across extraction/review and
+existing transcription/speaker/review/export/lifecycle/reliability suites; 44
+frontend storage/service-worker/reducer/API/render checks pass; production build
+passes with a complete offline manifest. One existing Starlette/httpx deprecation
+warning. Historical-run comparison was updated for the new dynamic is_latest flag;
+raw evidence remains unchanged. No real OpenAI request, actual key read or user
+consultation/database modification was made. All test data is synthetic.
+
+Read the Computer Use skill and required guidance/reference/confirmation files.
+Native initialization succeeded, but app inventory reported the native pipe absent
+(os error 2). Tried the available browser-control inventory as a fallback; it
+reported no browser host or native connection. Completed that tool session without
+browser input. Thus no independent interactive or visual browser QA succeeded;
+API transactions and reducer/static render tests are not substitutes for that
+acceptance. User should restart backend and frontend, open Reviews, load the prior
+recording, edit/save/approve a clinical version, inspect older versions, and verify
+that a transcript edit makes the prior clinical draft stale. See new
+clinical-review-ui.md and updated backend/schema/standalone guides and README.
+No deployment, commit or push requested/performed. Integrated UI user acceptance
+remains next; prior backend review.html acceptance is separate evidence.
+
+## 10 November 2026 - User accepts workflow; compact clinical page redesign
+
+User reports that the clinical module works as intended and that all previous
+walkthrough checks pass. Record this as user-reported integrated functional
+acceptance for their recording, not a formal scored or clinical evaluation.
+Remaining concern is presentation: the embedded draft is too long, English
+supporting evidence need not be shown now, and a separate cleaner page is wanted
+while retaining the current colours and boxes.
+
+Implemented a dedicated #clinical page and sidebar entry. It has a compact
+recording selector, View transcript return action, and full-width document card.
+Reviews now has only an Open clinical draft shortcut, not the embedded draft.
+The shared workspace still owns recording selection and unsaved-edit safeguards.
+The clinical document now has section navigation (one group at a time), compact
+readable rows, per-item Edit/Done expansion, optional context/missing details under
+Additional details, a collapsed version-history drawer and save/approval footer.
+Medication history versus discussed plan and measurement source context remain
+visible so density changes do not hide important distinctions. Mobile sections
+become horizontal navigation. Kept the established navy/blue palette, logo/fonts,
+versioning, separate approval, stale/conflict state and unsaved guards.
+
+Removed transcript evidence panels and per-item English quote editors from this
+interface, while retaining exact source evidence in stored content and save
+validation. Editing existing items preserves hidden evidence; removing a bad item
+leaves evidence on the remaining items untouched. No unsupported new-item entry
+is exposed while quote editing is hidden. No backend/provider/prompt changes or
+model calls were made; accepted results do not need regeneration.
+
+Split presentation into ClinicalDraftView.tsx, retained the existing controller,
+added page/navigation checks and changed render checks for evidence hiding. A
+focused save-payload test confirms edits retain the original quote spans. All 48
+frontend tests and the production build pass; existing offline/service-worker
+checks are included. Backend tests were not repeated for these frontend-only
+changes. Rechecked browser inventory: native pipe and browser access host are
+still unavailable, so no independent screenshot or browser click walkthrough was
+possible. This redesigned layout awaits the user's visual acceptance.
+
+Updated README, clinical walkthrough and project context. Current changes remain
+local; no commit/push requested. To review: refresh the rebuilt app online at
+http://127.0.0.1:4173/#clinical, choose the previously tested recording and inspect
+the section layout, Edit expansion, saved-version history and approval controls.
+
+## 10 November 2026 - Publish accepted clinical extraction module
+
+User says the clinical extraction works correctly and explicitly requests pushing
+it to GitHub. Publishing all current clinical work to main: schema and synthetic
+fixtures, separate extraction prompt/test runner, approved-input backend generation
+and SQLite storage, immutable clinical review versions and separate approval,
+stale/conflict/retry/lifecycle safeguards, and the compact dedicated clinical page
+with evidence hidden from the interface but retained/validated internally.
+Includes tests and supporting project documentation. No other module development
+or report claims are added in this publication step.
+
+Fresh pre-publication validation: 173 selected backend tests pass (one existing
+Starlette/httpx deprecation warning), 48 frontend checks pass, and the production
+build succeeds with its complete 10-resource offline manifest. Credential/file
+audit of 193 candidates including tracked design ZIP members finds no credential
+patterns, forbidden environment files or oversized files. Actual recordings,
+transcripts, SQLite databases, credentials, local outputs/builds/dependencies stay
+ignored. This turn makes no paid API calls and does not inspect actual .env values.
+
+Commit message: Implement clinical extraction and versioned draft review.
+Fetch latest origin first, commit the audited source/docs, push main normally and
+verify remote/local commit IDs before final confirmation. The user reports live
+functional acceptance; browser automation/visual QA could not be independently
+performed in this environment, as documented earlier. No clinical-validation or
+public-deployment claim is made.

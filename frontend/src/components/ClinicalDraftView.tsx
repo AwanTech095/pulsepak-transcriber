@@ -1,0 +1,101 @@
+import { useState } from 'react'
+import { clinicalGroups, type ClinicalGroup, type ClinicalItem } from '../clinicalApi'
+import type { ViewProps } from './ClinicalPanel'
+import { Icon } from './Icon'
+
+const titles: Record<ClinicalGroup, string> = {
+  patient_information: 'Patient information', presenting_complaints: 'Presenting complaints', symptom_details: 'Symptom details',
+  medical_history: 'Medical history', surgical_procedure_history: 'Procedures & surgery', medications: 'Medications',
+  allergies: 'Allergies', measurements: 'Measurements', examination_findings: 'Examination findings',
+  stated_assessments: 'Stated assessments', investigations: 'Investigations', instructions_follow_up: 'Instructions & follow-up',
+}
+const label = (key: string) => key.replace(/_/g, ' ').replace(/^./, value => value.toUpperCase())
+const eventLabels: Record<string, string> = { draft_created: 'Draft generated', revision_saved: 'Draft saved', approved: 'Approved',
+  approval_invalidated: 'Approval cleared after editing', input_approval_invalidated: 'Approval cleared after transcript change' }
+
+export function ClinicalDraftView(p: ViewProps) {
+  const [selected, setSelected] = useState<ClinicalGroup | null>(null)
+  const run = p.state.remote
+  const content = p.state.content
+  const failed = run?.status === 'failed' || run?.status === 'cancelled'
+  const historical = p.state.historicalRevision !== null || run?.is_latest === false
+  const revision = p.state.historicalRevision ?? p.state.loadedRevision
+  const active = selected ?? clinicalGroups.find(group => content?.[group].length) ?? clinicalGroups[0]
+  const hadApproval = p.history?.events.some(event => event.event === 'approved' && event.revision === revision)
+  const total = content ? clinicalGroups.reduce((count, group) => count + content[group].length, 0) : 0
+  return <section className="clinical-panel clinical-composed" aria-label="Clinical draft">
+    <header className="clinical-document-header"><div><span className="clinical-eyebrow">{revision ? `Clinical revision ${revision}` : 'Consultation record'}</span>
+      <h2>Consultation summary</h2></div><span className={`state ${run?.stale || p.state.dirty || historical ? 'paused' : run?.approved_revision ? 'ok' : 'idle'}`}>
+        {run?.stale ? 'Outdated transcript' : historical ? `Historical revision ${revision}` : p.state.dirty ? 'Unsaved changes' : run?.approved_revision ? `Approved revision ${run.approved_revision}` : 'Awaiting review'}</span></header>
+    {p.error && <div className="banner bad" role="alert">{p.error}</div>}
+    {p.notice && <p className="clinical-notice" role="status">{p.notice}</p>}
+    {!p.online && <p className="banner warning">Reconnect to save the clinical draft. Unsaved edits are retained in this page.</p>}
+    {!p.permissions.inputReady && <p className="banner warning">Save and approve the current transcripts before generating or approving a clinical draft.</p>}
+    {run?.stale && <p className="banner warning">The transcript has changed. Generate a new draft from the current approved transcript.</p>}
+    {p.state.conflict && <p className="banner warning" role="alert">A newer clinical review is saved or the input has changed. Your edits are retained. Compare before reloading.</p>}
+    <div className="clinical-tools">
+      {(!content || run?.stale || run?.is_latest === false) && <button className="btn p" disabled={!p.permissions.canGenerate || !p.configured || (!!failed && !run?.stale)} onClick={p.onGenerate}>Generate clinical draft</button>}
+      {failed && !run?.stale && <button className="btn s" disabled={!p.permissions.canGenerate || !p.configured} onClick={p.onRetry}>Retry extraction</button>}
+      {content && <span className="clinical-item-total">{total} recorded {total === 1 ? 'detail' : 'details'}</span>}
+      <div className="sp" /><button className="link" disabled={p.busy || !p.online} onClick={p.onReload}><Icon name="rotate" size={14} />Reload</button>
+    </div>
+    {(p.loading || p.permissions.active) && <p className="mut small" role="status">{p.permissions.active ? 'Preparing clinical draft…' : 'Loading clinical draft…'}</p>}
+    {failed && run?.error && <p className="banner bad">{run.error}</p>}
+    {content ? <div className="clinical-layout"><nav className="clinical-section-nav" aria-label="Clinical sections"><span className="clinical-nav-title">Sections</span>
+      {clinicalGroups.map((group, index) => <button key={group} className={active === group ? 'on' : ''} aria-pressed={active === group} aria-controls="clinical-section-body"
+        onClick={() => setSelected(group)}><span className="clinical-section-number">{String(index + 1).padStart(2, '0')}</span><span>{titles[group]}</span>
+        <span className="clinical-section-count">{content[group].length || '—'}</span></button>)}
+      </nav><div className="clinical-section-body" id="clinical-section-body"><div className="clinical-section-title"><div><span className="clinical-eyebrow">Section {clinicalGroups.indexOf(active) + 1}</span>
+        <h3>{titles[active]}</h3></div><span className="count">{content[active].length}</span></div>
+        {historical && <p className="mut small">Historical draft · read only</p>}
+        {content[active].length ? content[active].map((item, index) => <ClinicalItemRow key={`${active}-${index}`} group={active} item={item} index={index}
+          disabled={p.readOnly} onChange={next => p.onItem(active, index, next)} onRemove={() => p.onItem(active, index, null)} />)
+          : <div className="clinical-section-empty"><Icon name="file" size={27} /><p>No information recorded</p></div>}
+      </div></div> : !p.loading && !p.permissions.active && !failed && <div className="clinical-start-empty"><Icon name="file" size={34} /><h3>No clinical draft yet</h3></div>}
+    {!!p.runs.length && <details className="clinical-version-drawer"><summary>Version history<span>{p.history?.revisions.length ?? 0} saved {p.history?.revisions.length === 1 ? 'version' : 'versions'}</span></summary>
+      <div className="clinical-history-controls"><label>Extraction<select aria-label="Clinical extraction history" value={p.chosenRun} disabled={p.busy || !p.online} onChange={e => p.onRun(e.target.value)}>
+        <option value="">Latest extraction</option>{p.runs.map(item => <option key={item.run_id} value={item.run_id}>Transcript {item.input_revision} · {item.status}{item.stale ? ' · outdated' : ''}{item.created_at ? ` · ${new Date(item.created_at).toLocaleString()}` : ''}</option>)}</select></label>
+        {!!p.history?.revisions.length && <label>Clinical revision<select aria-label="Clinical draft revision" value={p.state.historicalRevision ?? 'current'} disabled={p.busy} onChange={e => p.onRevision(e.target.value)}>
+          <option value="current">Current saved revision {run?.draft_revision}</option>{p.history.revisions.map(item => <option value={item.revision} key={item.revision}>{item.revision} · {item.origin === 'model' ? 'Generated' : 'Reviewed'} (read only)</option>)}</select></label>}
+      </div><ol className="clinical-events">{p.history?.events.map(event => <li key={event.id}>{eventLabels[event.event] ?? label(event.event)} · revision {event.revision} · {new Date(event.created_at).toLocaleString()}</li>)}</ol></details>}
+    {content && <footer className="clinical-actionbar"><div><b>{p.state.dirty ? 'Unsaved clinical changes' : `Saved revision ${revision}`}</b><span>
+      {historical ? hadApproval ? 'Approval recorded in history' : 'No approval recorded for this revision' : run?.approved_revision ? `Clinical approval: revision ${run.approved_revision}` : 'Awaiting clinical approval'}</span></div>
+      <div className="review-actions"><button className="btn s" disabled={!p.permissions.canSave} onClick={p.onSave}>Save clinical draft</button>
+        <button className="btn p" disabled={!p.permissions.canApprove} onClick={p.onApprove}>Approve clinical revision</button></div></footer>}
+  </section>
+}
+
+function itemSummary(group: ClinicalGroup, item: ClinicalItem) {
+  if (group === 'medications') return { title: String(item.name || item.description), value: [item.dose, item.unit, item.route, item.frequency, item.duration].filter(Boolean).join(' · ') || 'Details not specified' }
+  if (group === 'measurements') return { title: String(item.name), value: [item.value, item.unit].filter(Boolean).join(' ') }
+  return { title: label(String(item.field)), value: String(item.value) }
+}
+
+function ClinicalItemRow({ item, group, index, disabled, onChange, onRemove }: {
+  item: ClinicalItem; group: ClinicalGroup; index: number; disabled: boolean; onChange: (item: ClinicalItem) => void; onRemove: () => void
+}) {
+  const [editing, setEditing] = useState(false)
+  const summary = itemSummary(group, item)
+  const note = group === 'medications' ? item.use === 'explicit_plan' ? 'Discussed medication plan' : item.use === 'reported_history' ? 'Medication history' : 'Medication use uncertain'
+    : group === 'measurements' ? item.source === 'chart_mentioned' ? 'Chart-mentioned value' : item.source === 'patient_report' ? 'Patient-reported value' : item.source === 'clinician_stated' ? 'Clinician-stated value' : 'Source uncertain' : null
+  const fields = group === 'medications' ? ['name', 'description', 'dose', 'unit', 'route', 'frequency', 'duration', 'use']
+    : group === 'measurements' ? ['name', 'value', 'unit', 'source'] : ['field', 'value']
+  const options: Record<string, string[]> = { assertion: ['present', 'denied', 'uncertain', 'not_applicable'],
+    use: ['reported_history', 'explicit_plan', 'uncertain'], source: ['patient_report', 'chart_mentioned', 'clinician_stated', 'uncertain'] }
+  const update = (field: string, value: string) => onChange({ ...item, [field]: value || (['context', 'name', 'dose', 'unit', 'route', 'frequency', 'duration'].includes(field) ? null : '') })
+  return <article className={`clinical-record-row ${editing ? 'editing' : ''}`} aria-label={`${titles[group]} item ${index + 1}`}>
+    <div className="clinical-row-summary"><div><h4>{summary.title}</h4><p>{summary.value}</p></div>
+      {item.assertion !== 'not_applicable' && <span className={`clinical-assertion ${item.assertion}`}>{label(item.assertion)}</span>}
+      {!disabled && <button className="link clinical-edit" aria-expanded={editing} onClick={() => setEditing(!editing)}>{editing ? 'Done' : 'Edit'}</button>}</div>
+    {!editing && (note || item.context) && <p className="clinical-row-context">{[note, item.context].filter(Boolean).join(' · ')}</p>}
+    {editing && <fieldset disabled={disabled}><div className="clinical-fields">{[...fields, 'assertion'].map(field => <label key={field}>{field === 'field' ? 'Detail' : field === 'assertion' ? 'Status' : field === 'use' ? 'Medication use' : label(field)}
+      {options[field] ? <select aria-label={`${titles[group]} ${index + 1} ${field}`} value={String(item[field] ?? '')} onChange={e => update(field, e.target.value)}>
+        {options[field].map(value => <option key={value} value={value}>{label(value)}</option>)}</select>
+        : <input aria-label={`${titles[group]} ${index + 1} ${field}`} value={String(item[field] ?? '')} placeholder="Not specified" onChange={e => update(field, e.target.value)} />}</label>)}</div>
+      <details className="clinical-row-extra"><summary>Additional details</summary><label>Context<input value={String(item.context ?? '')} onChange={e => update('context', e.target.value)} /></label>
+        <label>Missing details<input value={item.missing_details.join(', ')} onChange={e => onChange({ ...item, missing_details: e.target.value.split(',').map(value => value.trim()).filter(Boolean) })} /></label></details>
+      <div className="clinical-row-edit-actions"><button className="link" disabled={disabled} onClick={() => setEditing(false)}>Done editing</button>
+        <button className="link danger" disabled={disabled} onClick={onRemove}>Remove item</button></div>
+    </fieldset>}
+  </article>
+}

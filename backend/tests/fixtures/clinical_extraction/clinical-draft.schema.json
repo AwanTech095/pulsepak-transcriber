@@ -1,0 +1,496 @@
+{
+  "$defs": {
+    "ClinicalContent": {
+      "additionalProperties": false,
+      "properties": {
+        "patient_information": {
+          "items": {
+            "$ref": "#/$defs/Fact"
+          },
+          "title": "Patient Information",
+          "type": "array"
+        },
+        "presenting_complaints": {
+          "items": {
+            "$ref": "#/$defs/Fact"
+          },
+          "title": "Presenting Complaints",
+          "type": "array"
+        },
+        "symptom_details": {
+          "items": {
+            "$ref": "#/$defs/Fact"
+          },
+          "title": "Symptom Details",
+          "type": "array"
+        },
+        "medical_history": {
+          "items": {
+            "$ref": "#/$defs/Fact"
+          },
+          "title": "Medical History",
+          "type": "array"
+        },
+        "surgical_procedure_history": {
+          "items": {
+            "$ref": "#/$defs/Fact"
+          },
+          "title": "Surgical Procedure History",
+          "type": "array"
+        },
+        "medications": {
+          "items": {
+            "$ref": "#/$defs/Medication"
+          },
+          "title": "Medications",
+          "type": "array"
+        },
+        "allergies": {
+          "items": {
+            "$ref": "#/$defs/Fact"
+          },
+          "title": "Allergies",
+          "type": "array"
+        },
+        "measurements": {
+          "items": {
+            "$ref": "#/$defs/Measurement"
+          },
+          "title": "Measurements",
+          "type": "array"
+        },
+        "examination_findings": {
+          "items": {
+            "$ref": "#/$defs/Fact"
+          },
+          "title": "Examination Findings",
+          "type": "array"
+        },
+        "stated_assessments": {
+          "items": {
+            "$ref": "#/$defs/Fact"
+          },
+          "title": "Stated Assessments",
+          "type": "array"
+        },
+        "investigations": {
+          "items": {
+            "$ref": "#/$defs/Fact"
+          },
+          "title": "Investigations",
+          "type": "array"
+        },
+        "instructions_follow_up": {
+          "items": {
+            "$ref": "#/$defs/Fact"
+          },
+          "title": "Instructions Follow Up",
+          "type": "array"
+        }
+      },
+      "required": [
+        "patient_information",
+        "presenting_complaints",
+        "symptom_details",
+        "medical_history",
+        "surgical_procedure_history",
+        "medications",
+        "allergies",
+        "measurements",
+        "examination_findings",
+        "stated_assessments",
+        "investigations",
+        "instructions_follow_up"
+      ],
+      "title": "ClinicalContent",
+      "type": "object"
+    },
+    "DraftProvenance": {
+      "additionalProperties": false,
+      "description": "Assigned/verified by the backend later, never trusted from model output.",
+      "properties": {
+        "job_id": {
+          "minLength": 1,
+          "title": "Job Id",
+          "type": "string"
+        },
+        "transcript_revision": {
+          "minimum": 1,
+          "title": "Transcript Revision",
+          "type": "integer"
+        },
+        "input_kind": {
+          "const": "approved_english_translation",
+          "title": "Input Kind",
+          "type": "string"
+        },
+        "input_sha256": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Input Sha256",
+          "type": "string"
+        },
+        "extractor": {
+          "minLength": 1,
+          "title": "Extractor",
+          "type": "string"
+        },
+        "prompt_version": {
+          "minLength": 1,
+          "title": "Prompt Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "job_id",
+        "transcript_revision",
+        "input_kind",
+        "input_sha256",
+        "extractor",
+        "prompt_version"
+      ],
+      "title": "DraftProvenance",
+      "type": "object"
+    },
+    "Evidence": {
+      "additionalProperties": false,
+      "properties": {
+        "quote": {
+          "minLength": 1,
+          "title": "Quote",
+          "type": "string"
+        },
+        "start": {
+          "minimum": 0,
+          "title": "Start",
+          "type": "integer"
+        },
+        "end": {
+          "exclusiveMinimum": 0,
+          "title": "End",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "quote",
+        "start",
+        "end"
+      ],
+      "title": "Evidence",
+      "type": "object"
+    },
+    "Fact": {
+      "additionalProperties": false,
+      "properties": {
+        "assertion": {
+          "enum": [
+            "present",
+            "denied",
+            "uncertain",
+            "not_applicable"
+          ],
+          "title": "Assertion",
+          "type": "string"
+        },
+        "context": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Only context explicitly supported by the quote.",
+          "title": "Context"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "minItems": 1,
+          "title": "Evidence",
+          "type": "array"
+        },
+        "missing_details": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Missing Details",
+          "type": "array"
+        },
+        "field": {
+          "description": "Descriptive field, e.g. age or symptom_duration.",
+          "minLength": 1,
+          "title": "Field",
+          "type": "string"
+        },
+        "value": {
+          "minLength": 1,
+          "title": "Value",
+          "type": "string"
+        }
+      },
+      "required": [
+        "assertion",
+        "context",
+        "evidence",
+        "missing_details",
+        "field",
+        "value"
+      ],
+      "title": "Fact",
+      "type": "object"
+    },
+    "Measurement": {
+      "additionalProperties": false,
+      "properties": {
+        "assertion": {
+          "enum": [
+            "present",
+            "denied",
+            "uncertain",
+            "not_applicable"
+          ],
+          "title": "Assertion",
+          "type": "string"
+        },
+        "context": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Only context explicitly supported by the quote.",
+          "title": "Context"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "minItems": 1,
+          "title": "Evidence",
+          "type": "array"
+        },
+        "missing_details": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Missing Details",
+          "type": "array"
+        },
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "value": {
+          "description": "Preserve stated precision/ranges; no conversions.",
+          "minLength": 1,
+          "title": "Value",
+          "type": "string"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Unit"
+        },
+        "source": {
+          "enum": [
+            "patient_report",
+            "chart_mentioned",
+            "clinician_stated",
+            "uncertain"
+          ],
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "assertion",
+        "context",
+        "evidence",
+        "missing_details",
+        "name",
+        "value",
+        "unit",
+        "source"
+      ],
+      "title": "Measurement",
+      "type": "object"
+    },
+    "Medication": {
+      "additionalProperties": false,
+      "properties": {
+        "assertion": {
+          "enum": [
+            "present",
+            "denied",
+            "uncertain",
+            "not_applicable"
+          ],
+          "title": "Assertion",
+          "type": "string"
+        },
+        "context": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Only context explicitly supported by the quote.",
+          "title": "Context"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "minItems": 1,
+          "title": "Evidence",
+          "type": "array"
+        },
+        "missing_details": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Missing Details",
+          "type": "array"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Name"
+        },
+        "description": {
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        },
+        "dose": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Dose"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Unit"
+        },
+        "route": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Route"
+        },
+        "frequency": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Frequency"
+        },
+        "duration": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Duration"
+        },
+        "use": {
+          "enum": [
+            "reported_history",
+            "explicit_plan",
+            "uncertain"
+          ],
+          "title": "Use",
+          "type": "string"
+        }
+      },
+      "required": [
+        "assertion",
+        "context",
+        "evidence",
+        "missing_details",
+        "name",
+        "description",
+        "dose",
+        "unit",
+        "route",
+        "frequency",
+        "duration",
+        "use"
+      ],
+      "title": "Medication",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "status": {
+      "const": "draft",
+      "title": "Status",
+      "type": "string"
+    },
+    "provenance": {
+      "$ref": "#/$defs/DraftProvenance"
+    },
+    "content": {
+      "$ref": "#/$defs/ClinicalContent"
+    }
+  },
+  "required": [
+    "schema_version",
+    "status",
+    "provenance",
+    "content"
+  ],
+  "title": "ClinicalDraft",
+  "type": "object"
+}

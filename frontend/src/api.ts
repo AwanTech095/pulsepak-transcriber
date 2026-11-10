@@ -31,11 +31,14 @@ export class ApiError extends Error {
   constructor(message: string, public status: number) { super(message) }
 }
 
-async function response<T>(request: Promise<Response>): Promise<T> {
+export async function response<T>(request: Promise<Response>): Promise<T> {
   const res = await request
   if (!res.ok) {
     const data = await res.json().catch(() => ({}))
-    throw new ApiError(data.detail || `Request failed (${res.status})`, res.status)
+    const detail = typeof data.detail === 'string' ? data.detail : Array.isArray(data.detail)
+      ? data.detail.map((item: { loc?: (string | number)[]; msg?: string }) => `${item.loc?.slice(1).join('.') ?? 'Field'}: ${item.msg ?? 'Invalid value'}`).join('; ')
+      : `Request failed (${res.status})`
+    throw new ApiError(detail, res.status)
   }
   return res.json() as Promise<T>
 }

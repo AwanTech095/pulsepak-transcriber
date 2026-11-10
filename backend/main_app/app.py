@@ -32,6 +32,9 @@ from .exports import export_filename, html_export, text_export
 from .lifecycle import Lifecycle
 from .runtime import StoreLease
 from .diarization import SpeakerRuns, MODEL as DIARIZATION_MODEL
+from .clinical_runs import ClinicalRuns
+from .clinical_extraction import MODEL as EXTRACTION_MODEL
+from .clinical_schema import ClinicalContent
 
 ROOT = Path(__file__).resolve().parents[2]
 MAX_BYTES = 25_000_000
@@ -69,6 +72,27 @@ class SpeakerRoles(BaseModel):
     roles: dict[str, str] = Field(max_length=100)
 
 
+class ClinicalExtractionRequest(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    base_version: int = Field(ge=1, strict=True)
+    revision: int = Field(ge=1, strict=True)
+    retry_run_id: UUID | None = None
+
+
+class ClinicalReviewRequest(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    base_version: int = Field(ge=1, strict=True)
+    transcript_base_version: int = Field(ge=1, strict=True)
+    content: ClinicalContent
+
+
+class ClinicalApprovalRequest(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    base_version: int = Field(ge=1, strict=True)
+    transcript_base_version: int = Field(ge=1, strict=True)
+    revision: int = Field(ge=1, strict=True)
+
+
 async def read_bounded(request: Request):
     body = bytearray()
     try:
@@ -90,6 +114,7 @@ def create_app(data_dir: Path | None = None, provider=None):
     provider = provider or OpenAITranscriber(load_openai_key())
     pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="transcription-job")
     speakers = SpeakerRuns(store, lifecycle, pool, provider.api_key, getattr(provider, 'transport', None))
+    clinical = ClinicalRuns(store, reviews, pool, provider.api_key, getattr(provider, 'transport', None))
     lock = threading.Lock()
     lease = StoreLease(store.root)
     decoding = asyncio.Semaphore(2)
@@ -110,6 +135,7 @@ def create_app(data_dir: Path | None = None, provider=None):
             store.recover_unfinished()
             lifecycle.recover_interrupted()
             speakers.recover()
+            clinical.recover()
             for path in store.root.glob('.upload-*'):
                 if path.parent == store.root and path.is_file() and not path.is_symlink():
                     cleanup_temporary(path)
@@ -192,6 +218,7 @@ def create_app(data_dir: Path | None = None, provider=None):
                 "model": getattr(provider, "model", "custom"),
                 "translation_model": getattr(provider, "translation_model", None),
                 "diarization_model": DIARIZATION_MODEL, "diarization_experimental": True,
+                "clinical_extraction_model": EXTRACTION_MODEL, "clinical_schema_version": "1.0",
                 "review_schema_version": 1,
                 "retention_policy": 'manual_until_deleted', "automatic_expiry": False,
                 "execution_mode": 'single_local_backend', "automatic_processing_retry": False,
@@ -226,6 +253,37 @@ def create_app(data_dir: Path | None = None, provider=None):
     @app.put('/api/jobs/{job_id}/diarization/roles')
     def assign_speakers(job_id: UUID, request: SpeakerRoles):
         return speakers.assign(str(job_id), str(request.run_id), request.base_version, request.roles)
+
+    @app.post('/api/jobs/{job_id}/clinical-extraction')
+    def start_clinical_extraction(job_id: UUID, request: ClinicalExtractionRequest):
+        return clinical.start(str(job_id), request.base_version, request.revision,
+                              str(request.retry_run_id) if request.retry_run_id else None)
+
+    @app.get('/api/jobs/{job_id}/clinical-extraction')
+    def clinical_result(job_id: UUID):
+        return clinical.get(str(job_id))
+
+    @app.get('/api/jobs/{job_id}/clinical-extraction/runs')
+    def clinical_history(job_id: UUID):
+        return clinical.history(str(job_id))
+
+    @app.get('/api/jobs/{job_id}/clinical-extraction/runs/{run_id}')
+    def clinical_run(job_id: UUID, run_id: UUID):
+        return clinical.get(str(job_id), str(run_id))
+
+    @app.get('/api/jobs/{job_id}/clinical-extraction/runs/{run_id}/revisions')
+    def clinical_revisions(job_id: UUID, run_id: UUID):
+        return clinical.revisions(str(job_id), str(run_id))
+
+    @app.put('/api/jobs/{job_id}/clinical-extraction/runs/{run_id}/review')
+    def save_clinical_review(job_id: UUID, run_id: UUID, request: ClinicalReviewRequest):
+        return clinical.save_review(str(job_id), str(run_id), request.base_version,
+                                    request.transcript_base_version, request.content)
+
+    @app.post('/api/jobs/{job_id}/clinical-extraction/runs/{run_id}/approve')
+    def approve_clinical_review(job_id: UUID, run_id: UUID, request: ClinicalApprovalRequest):
+        return clinical.approve_review(str(job_id), str(run_id), request.base_version,
+                                       request.transcript_base_version, request.revision)
 
     def accept_upload(recording_id, name, extension, language, content, digest):
         temporary = None

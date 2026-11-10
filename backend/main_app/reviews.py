@@ -5,6 +5,7 @@ import hashlib
 import json
 
 from fastapi import HTTPException
+from .clinical_runs import invalidate_clinical_input
 
 
 class Reviews:
@@ -92,6 +93,7 @@ class Reviews:
                        corrected_original=original, corrected_english=english,
                        status='needs_review', approved_revision=None, approved_at=None)
             self._snapshot(conn, job, 'review_edit')
+            invalidate_clinical_input(conn, job_id, self.now())
             self._event(conn, job, 'revision_saved')
             self._persist(conn, job)
             return job

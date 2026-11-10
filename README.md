@@ -1,10 +1,24 @@
 # PulsePak Transcriber
 
+**10 November clinical layout update:** Clinical draft now has a dedicated sidebar
+page with a recording selector, section navigation, compact rows and expandable
+editors. Evidence stays stored/validated but is hidden from the page. Reviews links
+to the draft instead of embedding it below the transcripts. Saved versions and
+separate approval are retained. See [the walkthrough](docs/clinical-review-ui.md).
+
+**9 November clinical review update:** Reviews now includes a separate clinical
+draft with evidence, editable grouped fields, immutable saved versions, history
+and separate exact-version approval. Existing backend extraction results are
+loaded without another model request. Transcript edits mark their drafts stale
+and clear current clinical approval. See [clinical review walkthrough](docs/clinical-review-ui.md).
+Automated validation passed; browser acceptance is pending because this session's
+browser/native UI access is unavailable.
+
 **9 November offline reload correction:** the production build now generates a
 complete release-specific offline shell. Use `npm.cmd run build` and restart
 `npm.cmd run preview`; reload online and wait for Offline ready before testing
-an offline normal reload. Recordings/queue are retained. 29 frontend checks pass;
-user visual retest is pending. See [offline guide](docs/offline-capability.md).
+an offline normal reload. Recordings/queue are retained. The user confirmed the
+offline reload styling fix; see remaining cases in the [offline guide](docs/offline-capability.md).
 
 **7 November offline update:** completed-draft identity, safe queue restoration,
 local queued-audio playback, storage-failure recovery and receipt/reconnect handling

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
-import { AppShell } from './components/AppShell'
+import { AppShell, type WorkspaceView } from './components/AppShell'
 import { Icon } from './components/Icon'
 import { DiarizationPanel } from './components/DiarizationPanel'
+import { ClinicalPanel } from './components/ClinicalPanel'
 import { useWorkspace, type Workspace } from './hooks/useWorkspace'
 import type { Job } from './api'
 import { useOfflineShell } from './hooks/useOfflineShell'
@@ -26,15 +27,16 @@ function Status({ job }: { job: Job }) {
 export default function App() {
   const w = useWorkspace()
   const offlineShell = useOfflineShell()
-  const [view, setView] = useState<'consultations' | 'reviews'>(window.location.hash === '#reviews' ? 'reviews' : 'consultations')
+  const [view, setView] = useState<WorkspaceView>(window.location.hash === '#clinical' ? 'clinical' : window.location.hash === '#reviews' ? 'reviews' : 'consultations')
   const [search, setSearch] = useState('')
   const active = ['starting', 'recording', 'paused'].includes(w.rec.state)
   const reviewCount = w.jobs.filter(job => job.status === 'needs_review').length
   const recordings = w.jobs.filter(job => job.filename.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()))
 
-  function navigate(next: 'consultations' | 'reviews') {
+  function navigate(next: WorkspaceView) {
     if (w.busy || active) return
     if (next !== view && w.dirty) { w.setMessage('Save or reload your transcript edits before leaving this review.'); return }
+    if (next !== view && w.clinicalDirty && !window.confirm('Discard unsaved clinical draft edits and leave this review?')) return
     setView(next); window.history.replaceState(null, '', `#${next}`)
   }
   function select(job: Job) { if (w.selectJob(job.id)) navigate('reviews') }
@@ -42,9 +44,9 @@ export default function App() {
 
   return <AppShell view={view} onNavigate={navigate} reviewCount={reviewCount} connected={w.connected} offline={!w.online}
     search={search} setSearch={setSearch} refresh={refresh} disabled={w.busy || active}>
-    <div className="hd"><div><h1>{view === 'consultations' ? 'Consultation' : 'Transcript review'}</h1></div>
+    <div className="hd"><div><h1>{view === 'consultations' ? 'Consultation' : view === 'clinical' ? 'Clinical draft' : 'Transcript review'}</h1></div>
       <div className="sp" /><div className="pbar"><span className="sel"><Icon name={view === 'consultations' ? 'mic' : 'clipboard'} size={18} color="#64748B" />
-        {view === 'consultations' ? 'Urdu · Punjabi · English' : `${reviewCount} awaiting review`}</span></div></div>
+        {view === 'consultations' ? 'Urdu · Punjabi · English' : view === 'clinical' ? 'Clinical review' : `${reviewCount} awaiting review`}</span></div></div>
 
     {w.message && <div className="banner notice" role="status"><Icon name="alert" size={18} /><span>{w.message}</span>
       <button className="dismiss" onClick={() => w.setMessage('')} aria-label="Dismiss message"><Icon name="x" size={17} /></button></div>}
@@ -55,7 +57,7 @@ export default function App() {
     {w.storageError && <div className="banner warning" role="alert"><span>Device storage unavailable: {w.storageError}</span>
       <button className="link" onClick={() => w.restoreLocalDraft()}>Retry storage</button></div>}
 
-    <div className="ws">
+    {view === 'clinical' ? <ClinicalPage w={w} openTranscript={() => navigate('reviews')} /> : <div className="ws">
       <div className="col">
         <RecordingDetails w={w} />
         <div className="card library"><div className="panel-heading"><h2>Saved recordings <span className="count">{w.jobs.length}</span></h2>
@@ -77,10 +79,27 @@ export default function App() {
         </div>
       </div>
       <div className="col">
-        {view === 'consultations' ? <CapturePanel w={w} openReview={() => navigate('reviews')} /> : <ReviewPanel w={w} />}
+        {view === 'consultations' ? <CapturePanel w={w} openReview={() => navigate('reviews')} /> : <ReviewPanel w={w} openClinical={() => navigate('clinical')} />}
       </div>
-    </div>
+    </div>}
   </AppShell>
+}
+
+export function ClinicalPage({ w, openTranscript }: { w: Workspace; openTranscript: () => void }) {
+  const job = w.selected
+  return <div className="clinical-page"><div className="card clinical-casebar">
+    <label><span>Recording</span><select aria-label="Clinical draft recording" value={w.selectedId ?? ''} disabled={w.busy}
+      onChange={event => w.selectJob(event.target.value)}><option value="" disabled>Select a recording</option>
+      {w.jobs.map(item => <option key={item.id} value={item.id} disabled={!['needs_review', 'approved'].includes(item.status)}>{item.filename}</option>)}</select></label>
+    {job && <><span className="clinical-case-revision">Transcript {job.current_revision ? `revision ${job.current_revision}` : 'not ready'}</span>
+      <button className="btn s" disabled={w.busy} onClick={openTranscript}>View transcript<Icon name="arrowRight" size={16} /></button></>}
+  </div>
+    {job && w.canReview && !w.deleting ? <div className="card clinical-document"><ClinicalPanel key={`clinical-${job.id}`} job={job}
+      configured={!!w.config?.configured} online={w.online && w.connected} disabled={w.busy} transcriptDirty={w.dirty}
+      transcriptStale={w.stale} onStateChange={w.setClinicalState} /></div>
+      : <div className="card review-empty"><div className="empty-icon"><Icon name="file" size={32} /></div>
+        <h2>{job ? 'Complete the transcript review first' : 'Select a recording to view its clinical draft'}</h2></div>}
+  </div>
 }
 
 function RecordingDetails({ w }: { w: Workspace }) {
@@ -166,7 +185,7 @@ function QueuedAudio({ audio, name }: { audio: Blob; name: string }) {
     onPlay={event => { const current = event.currentTarget; document.querySelectorAll('audio').forEach(player => { if (player !== current) player.pause() }) }} />
 }
 
-export function ReviewPanel({ w }: { w: Workspace }) {
+export function ReviewPanel({ w, openClinical }: { w: Workspace; openClinical?: () => void }) {
   const job = w.selected
   const first = useRef<HTMLTextAreaElement | null>(null)
   const [focus, setFocus] = useState<'both' | 'source' | 'english'>('both')
@@ -197,6 +216,7 @@ export function ReviewPanel({ w }: { w: Workspace }) {
       <div className="review-actions"><button className="btn s" disabled={w.busy || w.stale || w.reviewVersion === null} onClick={() => w.save(false)}><Icon name="file" size={17} />Save draft</button>
         <button className="btn p" disabled={w.busy || w.dirty || w.stale || w.revision === null} onClick={() => w.save(true)}><Icon name="checkCircle" size={18} />Approve saved revision</button>
         <button className="link reload" onClick={w.reloadReview} disabled={w.busy}>Reload saved text</button></div>
+      <button className="link clinical-shortcut" disabled={w.busy || w.dirty || w.stale} onClick={openClinical}>Open clinical draft<Icon name="arrowRight" size={15} /></button>
       <p className="mut small review-help">Save changes before approval or export.</p>
       <section className="export-section"><div><h3>Export transcript</h3></div>
         <div className="export-controls"><label className="revision-picker">Revision<select aria-label="Export saved revision" value={w.exportRevision ?? ''} disabled={w.busy} onChange={event => w.setExportRevision(Number(event.target.value))}>
@@ -206,7 +226,7 @@ export function ReviewPanel({ w }: { w: Workspace }) {
     </>}
     {w.canReview && !w.deleting && <DiarizationPanel key={job.id} jobId={job.id} available={job.audio_available !== false} configured={!!w.config?.configured} disabled={w.busy} player={w.player} />}
     <div className="delete-section"><div><b>Recording storage</b><p className="mut small">Retained until you explicitly delete this recording.</p></div><button className="delete-button" onClick={w.removeRecording}
-      disabled={w.busy || (!w.deleting && (w.dirty || w.stale)) || ['queued', 'processing', 'deleting'].includes(job.status)}>{job.status === 'cleanup_failed' ? 'Retry deletion' : 'Delete recording'}</button></div>
+      disabled={w.busy || w.clinicalDirty || (!w.deleting && (w.dirty || w.stale)) || ['queued', 'processing', 'deleting'].includes(job.status)}>{job.status === 'cleanup_failed' ? 'Retry deletion' : 'Delete recording'}</button></div>
   </div>
 }
 

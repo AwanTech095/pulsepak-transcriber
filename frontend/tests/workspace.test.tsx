@@ -1,10 +1,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { CapturePanel, ReviewPanel } from '../src/App'
+import { CapturePanel, ReviewPanel, ClinicalPage } from '../src/App'
+import { AppShell } from '../src/components/AppShell'
 import type { Workspace } from '../src/hooks/useWorkspace'
 import './offline.test'
 import './service-worker.test'
+import './clinical.test'
 
 // Static rendering verifies the safeguards exposed by the redesigned controls.
 // Browser events, MediaRecorder and IndexedDB still require the manual walkthrough.
@@ -76,6 +78,31 @@ test('unsaved edits can save but cannot approve, export or delete', () => {
   for (const label of ['Approve saved revision', 'Download TXT', 'Formatted HTML', 'Delete recording'])
     assert.match(button(html, label), /disabled=""/)
   assert.match(html, /Unsaved changes/)
+})
+
+test('unsaved clinical changes prevent deleting the recording', () => {
+  assert.match(button(review(workspace({ clinicalDirty: true })), 'Delete recording'), /disabled=""/)
+})
+
+test('transcript review links to a separate clinical page without embedding the draft', () => {
+  const html = review(workspace())
+  assert.ok(button(html, 'Open clinical draft'))
+  assert.doesNotMatch(html, /aria-label="Clinical draft"|Clinical sections|Consultation summary/)
+})
+
+test('clinical page provides a recording selector without duplicating the transcript editor', () => {
+  const html = renderToStaticMarkup(<ClinicalPage w={workspace()} openTranscript={() => {}} />)
+  assert.match(html, /aria-label="Clinical draft recording"/)
+  assert.match(html, /View transcript/)
+  assert.match(html, /aria-label="Clinical draft"/)
+  assert.doesNotMatch(html, /Conversation transcript|aria-label="Original transcript"|aria-label="Speaker detection"/)
+})
+
+test('sidebar exposes clinical draft as its own active page', () => {
+  const html = renderToStaticMarkup(<AppShell view="clinical" onNavigate={() => {}} reviewCount={0} connected offline={false}
+    search="" setSearch={() => {}} refresh={() => {}} disabled={false}>Clinical page</AppShell>)
+  assert.match(button(html, 'Clinical draft'), /aria-current="page"/)
+  assert.doesNotMatch(button(html, 'Reviews'), /aria-current=/)
 })
 
 test('stale review retains text and requires reload before writes or exports', () => {
