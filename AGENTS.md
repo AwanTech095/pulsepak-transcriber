@@ -1,5 +1,75 @@
 # Shared project context
 
+- CURRENT 12 November publication: user explicitly requests latest extraction
+  changes pushed to GitHub. Main is aligned with origin/main before commit.
+  Publish v3 source-line evidence, configuration-change generation control,
+  preserved repeated-quote edits, regression tests and context/documentation.
+  User confirms successful live extraction. Fresh checks pass: 196 selected
+  backend, 50 frontend and production build. Generated report proof stays local.
+  Commit message: Fix clinical extraction evidence with validated source line IDs.
+
+- CURRENT 12 November acceptance: user confirms clinical extraction now works
+  after v3 and asks whether all tests are properly listed. Verified all 15 unique
+  PP-C7 designs and matching numbered execution guides in the parent handoff.
+  Updated handoff with user-reported successful live generation retest for case
+  14, preserving failed history. Detailed new clinical quality review, screenshots,
+  named tester and exact run time are not supplied. No paid calls or app changes.
+
+- CURRENT follow-up 11 November: user reports v2 live retry still fails. Latest
+  saved v2 attempts are HTTP 200 / invalid_evidence_lines. Model cited 101–104
+  although source has 97 lines and paraphrased one quote. Changed wire evidence
+  to source_line only, constrained by per-request enum of existing nonblank IDs.
+  Version clinical-extraction-v3-source-lines. Backend copies exact original full
+  line and offsets, preserving canonical storage and legacy v1/v2 parser support.
+  Existing configuration_current UI handles explicit fresh generation after
+  backend restart. No frontend change in this follow-up. Offline real-source
+  verification reconstructs all 49 allowed lines exactly and excludes 101/104;
+  no source text/keys printed, real DB write or paid request. 196 selected backend
+  regression checks pass. Live v3 retest pending.
+
+- CURRENT 11 November execution guide and clinical correction: user asks whether
+  15 cases cover prototype and how to run each, plus reports live clinical failure.
+  Parent handoff now includes section 9 with exact steps, outcomes and execution
+  record for all 15, plus failure/retest history. Read-only latest run inspection
+  found HTTP 200/evidence_not_found: four newline-to-space quote mismatches and
+  two repeated short quotes. No clinical content/keys printed, paid retry or real
+  store mutation. New extraction wire uses numbered original lines and explicit
+  source_line_start/end; local matching restores only whitespace to exact original
+  spans and rejects changed words/ambiguous ranges. Legacy quote-only parsing
+  retained. Version clinical-extraction-v2-line-evidence. UI allows fresh generation
+  after old failed configuration, and clinical edits retain valid located repeats.
+  Regression: 187 selected backend, 50 frontend pass; production build passes.
+  Restart backend and rebuild/load frontend, then explicitly Generate clinical draft
+  on the affected approved recording. Live corrected sample retest still pending.
+  Keep its failed attempts in report history. No Git commit/push requested.
+
+- CURRENT 11 November correction: user wants development evidence/instructions
+  only, not a chapter/report. Read parent FYPFast and F25_182/F25_207 Chapter 7.
+  Fresh authoritative handoff: ../PulsePak_Chapter7_Development_Handoff.md,
+  outside repo. Template 7.1–7.3, intro/conclusion; 15 consolidated cases.
+  Historical register: 6 qualified user/live passes, 9 complete cases Not Executed.
+  No fresh manual run. Retained 10 November proof: 173 selected backend / 48
+  frontend passes and build. Removed obsolete local 24-case handoff/register,
+  generated report PDFs and outputs/chapter7-work authoring scratch. Originals,
+  application and raw proof retained. External report workspace untouched in this
+  correction; no app changes, paid API calls, commit or push.
+
+- CURRENT 10 November Chapter 7: user explicitly requested the chapter after
+  reading external README/sample PDFs, overriding the README handoff-only limit.
+  Read samples F25_182/F25_207 and current report requirements/source. Generated
+  docs/report-evidence/PulsePak_Chapter7_Evidence.md and fresh frozen-build proof
+  in chapter7-2026-11-10 (173 selected backend / 48 frontend passes; build passes).
+  Wrote/integrated report chapter7.tex and main.tex in the user-named external
+  FYP-Report-Latex/PulsePak_LaTeX folder with approved normal filesystem access.
+  Backups under its build/chapter7-backup-20261110T092101Z. First six chapters and
+  class unchanged. Chapter preview 25 pages (printed 95-119); full report 138 pages.
+  PDFs compiled/rendered with zero overfull/undefined-reference/margin checks.
+  Cases: 10 historical/user passes, 1 incomplete T18, 13 Not Executed; no current-
+  build manual run claimed. T15 retains failed v1/pass retest. Runtime screenshots
+  missing; design images not relabelled. User screenshot-folder question pending.
+  No app source/prompt changes, paid calls, real audio/text reads or Git push.
+  Four local job metadata rows inventoried read-only, not a labelled dataset.
+
 - CURRENT 10 November publication: user reports clinical extraction works
   correctly and explicitly requests pushing it to GitHub. Publish clinical schema,
   standalone/backend integration, persistent versioned review/separate approval,

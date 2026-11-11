@@ -18,6 +18,7 @@ export function ClinicalDraftView(p: ViewProps) {
   const run = p.state.remote
   const content = p.state.content
   const failed = run?.status === 'failed' || run?.status === 'cancelled'
+  const configurationChanged = run?.configuration_current === false
   const historical = p.state.historicalRevision !== null || run?.is_latest === false
   const revision = p.state.historicalRevision ?? p.state.loadedRevision
   const active = selected ?? clinicalGroups.find(group => content?.[group].length) ?? clinicalGroups[0]
@@ -34,8 +35,8 @@ export function ClinicalDraftView(p: ViewProps) {
     {run?.stale && <p className="banner warning">The transcript has changed. Generate a new draft from the current approved transcript.</p>}
     {p.state.conflict && <p className="banner warning" role="alert">A newer clinical review is saved or the input has changed. Your edits are retained. Compare before reloading.</p>}
     <div className="clinical-tools">
-      {(!content || run?.stale || run?.is_latest === false) && <button className="btn p" disabled={!p.permissions.canGenerate || !p.configured || (!!failed && !run?.stale)} onClick={p.onGenerate}>Generate clinical draft</button>}
-      {failed && !run?.stale && <button className="btn s" disabled={!p.permissions.canGenerate || !p.configured} onClick={p.onRetry}>Retry extraction</button>}
+      {(!content || run?.stale || run?.is_latest === false) && <button className="btn p" disabled={!p.permissions.canGenerate || !p.configured || (!!failed && !run?.stale && !configurationChanged)} onClick={p.onGenerate}>Generate clinical draft</button>}
+      {failed && !run?.stale && !configurationChanged && <button className="btn s" disabled={!p.permissions.canGenerate || !p.configured} onClick={p.onRetry}>Retry extraction</button>}
       {content && <span className="clinical-item-total">{total} recorded {total === 1 ? 'detail' : 'details'}</span>}
       <div className="sp" /><button className="link" disabled={p.busy || !p.online} onClick={p.onReload}><Icon name="rotate" size={14} />Reload</button>
     </div>

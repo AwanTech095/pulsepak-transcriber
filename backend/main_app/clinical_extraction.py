@@ -4,6 +4,7 @@ from copy import deepcopy
 import hashlib
 import json
 from pathlib import Path
+import re
 from time import perf_counter
 
 import httpx
@@ -11,7 +12,7 @@ import httpx
 from .clinical_schema import ClinicalContent
 
 MODEL = "gpt-4.1-mini"
-PROMPT_VERSION = "clinical-extraction-v1"
+PROMPT_VERSION = "clinical-extraction-v3-source-lines"
 PROMPT_PATH = Path(__file__).resolve().parents[1] / "prompts/clinical_extraction_v1.txt"
 MAX_SOURCE_CHARACTERS = 30_000
 
@@ -24,17 +25,27 @@ def text_hash(text):
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-def wire_schema():
-    """Quote-only evidence on the wire; offsets are assigned deterministically.
-
-    Preserve the accepted storage contract without asking a model to count Unicode
-    characters. Repeated quotes must be expanded, never attached to an arbitrary turn.
-    """
+def wire_schema(source):
+    """Constrain evidence to existing lines; local code copies their exact text."""
     schema = ClinicalContent.model_json_schema()
     evidence = schema["$defs"]["Evidence"]
-    evidence["properties"] = {"quote": evidence["properties"]["quote"]}
-    evidence["required"] = ["quote"]
+    evidence["properties"] = {
+        "source_line": {
+            "type": "integer",
+            "enum": [line["line"] for line in numbered_source(source)["transcript_lines"]],
+            "description": "Existing source line supporting the fact. Include question lines when needed for context.",
+        },
+    }
+    evidence["required"] = list(evidence["properties"])
     return schema
+
+
+def numbered_source(source):
+    return {"transcript_lines": [
+        {"line": index, "text": text}
+        for index, text in enumerate(source.splitlines(keepends=True), start=1)
+        if text.strip()
+    ]}
 
 
 def build_request(source, prompt):
@@ -45,9 +56,9 @@ def build_request(source, prompt):
     return {
         "model": MODEL, "temperature": 0, "max_completion_tokens": 12000, "store": False,
         "messages": [{"role": "system", "content": prompt},
-                     {"role": "user", "content": source}],
+                     {"role": "user", "content": json.dumps(numbered_source(source), ensure_ascii=False)}],
         "response_format": {"type": "json_schema", "json_schema": {
-            "name": "clinical_content_v1", "strict": True, "schema": wire_schema()}},
+            "name": "clinical_content_v1", "strict": True, "schema": wire_schema(source)}},
     }
 
 
@@ -85,6 +96,51 @@ def load_json(text):
         raise ExtractionError("invalid_json") from None
 
 
+def evidence_location(span, source):
+    keys = set(span)
+    if keys == {"source_line"}:
+        number = span["source_line"]
+        lines = source.splitlines(keepends=True)
+        if type(number) is not int or not 1 <= number <= len(lines):
+            raise ExtractionError("invalid_evidence_lines")
+        line = lines[number - 1]
+        quote = line.strip()
+        if not quote:
+            raise ExtractionError("invalid_evidence_lines")
+        start = sum(len(text) for text in lines[:number - 1]) + len(line) - len(line.lstrip())
+        return {"quote": quote, "start": start, "end": start + len(quote)}
+    if keys not in ({"quote"}, {"quote", "source_line_start", "source_line_end"}):
+        raise ExtractionError("invalid_evidence")
+    quote = span["quote"]
+    if not isinstance(quote, str) or not quote.strip():
+        raise ExtractionError("invalid_evidence")
+    offset, window = 0, source
+    if "source_line_start" in span:
+        first, last = span["source_line_start"], span["source_line_end"]
+        lines = source.splitlines(keepends=True)
+        if (type(first) is not int or type(last) is not int
+                or not 1 <= first <= last <= len(lines)):
+            raise ExtractionError("invalid_evidence_lines")
+        offset = sum(len(line) for line in lines[:first - 1])
+        window = "".join(lines[first - 1:last])
+    start = window.find(quote)
+    if start >= 0:
+        end = start + len(quote)
+        if window.find(quote, start + 1) >= 0:
+            raise ExtractionError("ambiguous_evidence")
+    else:
+        # Restore source whitespace only. Words, punctuation and case remain exact.
+        pattern = re.compile(r"\s+".join(re.escape(word) for word in quote.split()))
+        match = pattern.search(window)
+        if match is None:
+            raise ExtractionError("evidence_not_found")
+        if pattern.search(window, match.start() + 1) is not None:
+            raise ExtractionError("ambiguous_evidence")
+        start, end = match.span()
+    start, end = offset + start, offset + end
+    return {"quote": source[start:end], "start": start, "end": end}
+
+
 def attach_evidence(payload, source):
     content = deepcopy(payload)
     if not isinstance(content, dict):
@@ -97,17 +153,11 @@ def attach_evidence(payload, source):
             if not isinstance(item, dict) or not isinstance(item.get("evidence"), list):
                 raise ExtractionError("invalid_evidence")
             for span in item["evidence"]:
-                if not isinstance(span, dict) or set(span) != {"quote"}:
+                if not isinstance(span, dict):
                     raise ExtractionError("invalid_evidence")
-                quote = span["quote"]
-                if not isinstance(quote, str) or not quote.strip():
-                    raise ExtractionError("invalid_evidence")
-                start = source.find(quote)
-                if start == -1:
-                    raise ExtractionError("evidence_not_found")
-                if source.find(quote, start + 1) != -1:
-                    raise ExtractionError("ambiguous_evidence")
-                span.update(start=start, end=start + len(quote))
+                located = evidence_location(span, source)
+                span.clear()
+                span.update(located)
     validated = ClinicalContent.model_validate(content)
     validated.validate_evidence(source)
     validate_details(validated)

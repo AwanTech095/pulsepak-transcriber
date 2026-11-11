@@ -12,6 +12,7 @@ import pytest
 from main_app.app import create_app
 from main_app.clinical_runs import ClinicalRuns
 from main_app.clinical_schema import ClinicalDraft
+from main_app.clinical_extraction import numbered_source
 from main_app.openai_provider import OpenAITranscriber
 from main_app.reviews import Reviews
 from test_clinical_extraction import completion, fixture
@@ -55,10 +56,18 @@ def test_approved_snapshot_creates_persistent_draft_without_changing_transcripts
     def handler(request):
         calls.append(request)
         payload = json.loads(request.content)
-        assert payload['messages'][1]['content'] == data['source_text']
+        assert json.loads(payload['messages'][1]['content']) == numbered_source(data['source_text'])
         assert 'original_text' not in payload['messages'][1]['content']
         assert payload['model'] == 'gpt-4.1-mini'
-        return httpx.Response(200, json=completion(wire), headers={'x-request-id': 'mock-clinical-request'})
+        located_wire = deepcopy(wire)
+        for items in located_wire.values():
+            for item in items:
+                for span in item['evidence']:
+                    start = data['source_text'].index(span['quote'])
+                    number = data['source_text'][:start].count('\n') + 1
+                    span.clear()
+                    span.update(source_line=number)
+        return httpx.Response(200, json=completion(located_wire), headers={'x-request-id': 'mock-clinical-request'})
 
     with TestClient(create_app(tmp_path, provider(handler))) as client:
         assert client.get('/api/config').json()['clinical_extraction_model'] == 'gpt-4.1-mini'
@@ -70,7 +79,10 @@ def test_approved_snapshot_creates_persistent_draft_without_changing_transcripts
         run = wait(client, url, 'completed')
         draft = ClinicalDraft.model_validate(run['draft'])
         draft.validate_source(data['source_text'])
-        assert draft.content.model_dump() == data['expected_draft']['content']
+        for group, items in draft.content.model_dump().items():
+            for actual, expected in zip(items, data['expected_draft']['content'][group], strict=True):
+                assert {k: v for k, v in actual.items() if k != 'evidence'} == {k: v for k, v in expected.items() if k != 'evidence'}
+                assert all(span['quote'] in data['source_text'] for span in actual['evidence'])
         assert draft.provenance.transcript_revision == job['current_revision']
         assert run['draft_revision'] == 1 and run['stale'] is False
         assert run['clinical_approval_status'] == 'not_reviewed'
@@ -227,6 +239,35 @@ def test_failed_run_preserves_evidence_and_requires_targeted_retry(tmp_path, mod
         assert len(calls) == 2 and completed['retry_of'] == failed['run_id']
         assert client.get(url).json() == before
         assert client.get(url + f"/clinical-extraction/runs/{failed['run_id']}").json() == {**failed, 'is_latest': False}
+
+
+def test_old_failed_configuration_allows_explicit_new_generation(tmp_path):
+    job = setup(tmp_path)
+    url = f"/api/jobs/{job['id']}"
+    _, wire = fixture()
+    calls = []
+
+    def handler(request):
+        calls.append(request)
+        return httpx.Response(200, json=completion(wire))
+
+    with TestClient(create_app(tmp_path, provider(handler))) as client:
+        client.post(url + '/clinical-extraction', json=body(job))
+        first = wait(client, url, 'completed')
+        with Store(tmp_path, recover=False).connect() as conn:
+            row = conn.execute('SELECT payload FROM clinical_extraction_runs WHERE run_id=?', (first['run_id'],)).fetchone()
+            old = json.loads(row[0])
+            old.update(status='failed', failure_code='evidence_not_found', request_sha256='0' * 64)
+            conn.execute('UPDATE clinical_extraction_runs SET payload=? WHERE run_id=?', (json.dumps(old), first['run_id']))
+        assert client.get(url + '/clinical-extraction').json()['configuration_current'] is False
+        assert len(calls) == 1
+        assert client.post(url + '/clinical-extraction', json=body(job, retry_run_id=first['run_id'])).status_code == 409
+        assert client.post(url + '/clinical-extraction', json=body(job)).status_code == 200
+        current = wait(client, url, 'completed')
+        assert current['configuration_current'] is True
+        assert current['run_id'] != first['run_id'] and len(calls) == 2
+        assert client.post(url + '/clinical-extraction', json=body(job)).json()['run_id'] == current['run_id']
+        assert len(calls) == 2
 
 
 def test_restart_recovers_interrupted_run_without_retry_and_delete_cleans_all_rows(tmp_path):

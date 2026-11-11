@@ -1,5 +1,41 @@
 # Clinical extraction backend (milestones 3–4)
 
+## Follow-up source-ID correction
+
+The live v2 retest still failed. It cited lines 101–104 in a 97-line transcript
+and paraphrased one evidence quotation. v3 uses `clinical-extraction-v3-source-lines`.
+Its strict response schema allows only the nonblank line IDs present in that
+request. Wire evidence is now `{"source_line": N}`. The backend copies the
+selected original line and assigns Unicode offsets directly. Multiple source
+lines can support one fact through multiple evidence entries. It preserves
+source text and retains legacy parsing for saved v1/v2 responses.
+
+The original source snapshot remains authoritative. Source selection and factual
+interpretation still require human review. A valid line reference alone cannot
+establish clinical correctness. The next live generation must be explicitly
+started after restarting the backend. Existing UI configuration detection exposes
+Generate clinical draft for the updated request format without a frontend change.
+
+## 11 November evidence-location correction
+
+The doctor's live recording returned HTTP 200 but failed local evidence validation.
+Read-only inspection found quotations joining source newlines with spaces and
+short answers occurring more than once. Repeated retries reproduced the failure.
+
+New requests use `clinical-extraction-v2-line-evidence`. The source is encoded as
+numbered original lines and wire evidence includes `source_line_start` and
+`source_line_end`. Local validation finds the quotation within that range. It can
+restore whitespace differences to the exact original substring, preserving the
+canonical stored quote and Unicode offsets. Word, number, case and punctuation
+changes still fail. Missing or repeated matches within the chosen range fail.
+Legacy quote-only responses remain supported when their location is unambiguous.
+
+This changes the request configuration. After restarting the backend, use
+**Generate clinical draft** for the current approved transcript. The old failed
+run belongs to the previous request configuration, so its targeted retry is
+inapplicable. Existing run history is retained. The updated configuration needs
+one explicit live generation to evaluate its performance on the affected recording.
+
 User reviewed the standalone output and reported it looks good. This step connects
 the same extractor to the current saved/approved transcript and persists an initial
 clinical draft. Editable saved clinical revisions, separate approval and frontend

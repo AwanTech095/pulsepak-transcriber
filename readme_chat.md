@@ -3313,3 +3313,180 @@ verify remote/local commit IDs before final confirmation. The user reports live
 functional acceptance; browser automation/visual QA could not be independently
 performed in this environment, as documented earlier. No clinical-validation or
 public-deployment claim is made.
+
+## 10 November 2026 - Chapter 7 implementation and test-case report
+
+User supplies the external Chapter 7 development-evidence README, the T01-T21
+manual-status ledger and a proposed 7.1-7.4 structure, and explicitly asks to read
+the sample PDFs and generate Chapter 7. Read the request, current code/tests and
+report Chapters 4-6/class/main plus sample F25_182 (printed 55-63) and F25_207
+(printed 68-82). Used the PDF skill and visually inspected reference table pages.
+The latest user request authorizes actual chapter writing despite the external
+README's older handoff-only instruction; also produced its requested handoff.
+
+Audited main commit 817c1b89afa541841570a98370a824498b6197c8, clean application
+source at collection, and recorded application hashes and installed versions.
+Fresh non-billable tests: 173 selected backend passes, no failures/errors/skips;
+48 frontend passes, no failures/cancellations/skips/todo; production build passes.
+Proof lives under docs/report-evidence/chapter7-2026-11-10. The self-contained
+handoff is docs/report-evidence/PulsePak_Chapter7_Evidence.md. No actual API key was
+read and no paid model call was made. Four stored job metadata rows were selected
+through read-only SQLite queries, excluding filenames, IDs, transcript/audio and
+patient fields; this is not evidence of a four-participant/reference corpus.
+
+Authored 7.1 Implementation (platform/scope plus seven procedural module accounts),
+7.2 detailed case design and 24 individual bordered records, 7.3 actual separated
+metrics, defect log and exact Chapter 4 traceability, and 7.4 Conclusion. Clinical
+T22-T24 are included because generation/review/approval shipped. Clinical workflow
+maps to the draft portion of UC-06; FHIR publication is not claimed. Web offline is
+only an analogue of Android UC-07. FR-D07 is partial because exact evidence is
+stored/validated but hidden in the compact UI and a successful identical extraction
+is reused, not forcibly regenerated. Authentication/patient identity/FHIR/Android/
+reminders/analytics/live prompts/deployment remain outside the prototype.
+
+Case register reconciles to 10 historical live/user-reported passes, 0 final-
+observation failures, 1 incomplete verification (T18) and 13 Not Executed. T18 has
+reported reconnection but missing job-count proof, so full exactly-once acceptance
+is not falsely marked Passed. T15 preserves failed v1 and passed user-reported
+retest in Revision History. Named testers/reviewers and missing dates stay not
+recorded. No current-build browser/manual pass rate, defect density, test-
+effectiveness or clinical accuracy is invented. Earlier 87/104 counts remain
+historical. A developer test runner pass is not a manual browser case pass.
+
+Actual current runtime screenshots were not found. Existing Chapter 4 GUI designs
+are not relabelled as runtime/test evidence. Asked asynchronously for a screenshot
+folder; no answer received while drafting. Chapter includes capture register
+S01-S07 with missing status, rather than fake screenshots. These and outstanding
+manual test records remain report-completion gaps. No new feature or staged paid
+run was introduced to fill evidence. No browser execution is claimed.
+
+Generated and verified the chapter in an isolated full-report copy. Initial render
+found long code references spilling margins and individual test forms splitting;
+shortened printed source refs (full refs remain in handoff) and kept each detailed
+form together. Final chapter is 25 pages, printed 95-119; full report is 138 pages.
+All chapter pages rendered, contact sheets and representative pages visually
+inspected; zero overfull boxes, undefined/multiply-defined reference warnings or
+margin-word flags. Existing university class and Chapters 1-6 stayed byte-identical.
+
+Approved filesystem access was used to copy reviewed artifacts into
+C:/Users/User/Desktop/FYP-Report-Latex/PulsePak_LaTeX and add chapter7 to main.tex
+before bibliography. Original main/chapter7 backed up under
+build/chapter7-backup-20261110T092101Z. Added Chapter7_Preview.pdf,
+PulsePak_Report_With_Chapter7.pdf, CHAPTER7_NOTES.md, CHAPTER7_EVIDENCE.md and proof
+folder Chapter7_Evidence/chapter7-2026-11-10. Existing F26-127.pdf release and older
+upload packages were not overwritten. Final hashes/page counts and main chapter
+sequence 1-7 verified. Application backend/frontend source remains unchanged.
+No commit or push requested/performed for this report work. Next: user reviews the
+chapter, supplies actual runtime captures and completes pending manual records.
+
+## 11 November 2026 - Chapter 7 development handoff correction
+
+User clarified that the report-writing chat needs development facts/instructions,
+not a finished chapter. Read Chapter 7 in parent-folder FYPFast.pdf and the two
+sample reports. Created ../PulsePak_Chapter7_Development_Handoff.md outside the
+application repository. It supplies template-aligned implementation procedures,
+platform/scope/storage facts, 15 detailed university-form case designs, provenance,
+metrics/defect/traceability inputs, screenshot needs and a report-chat prompt.
+
+The consolidated historical register has six qualified historical/user-reported
+passes and nine complete cases Not Executed. Partial variants are not promoted to
+Passed. A strict fresh formal register remains 0 executed / 15 Not Executed until
+real runs are documented. Existing 10 November automated proof remains separate:
+173 selected backend passes, 48 frontend passes and production build. No new tests,
+browser runs or paid requests were made; counts were verified from retained logs.
+
+Removed obsolete generated local 24-case handoff/register, both generated report
+PDFs and authoring scratch under outputs/chapter7-work. Preserved original PDFs,
+recordings, raw proof and application source. External FYP-Report-Latex was not
+changed/rolled back in this correction; the new file explicitly states this scope.
+Verified exactly 15 unique case IDs and the 6/9 historical status reconciliation.
+No application change, API-key access, commit or push. Remaining report evidence:
+actual runtime screenshots and any desired pending manual execution records.
+
+## 11 November 2026 - Execution guide and live clinical evidence failure
+
+User requests methods to run/verify all 15 prototype cases and reports failure on
+an actual doctor's recording. Extended parent handoff section 9 with setup,
+step-by-step actions, outcomes/evidence and execution-record fields for all cases.
+15 covers the shipped workflows as representative functional testing. Existing
+historical acceptance and new failures/retests need their real execution dates.
+
+Read-only real-store inspection found latest provider HTTP 200, finish_reason stop,
+and evidence_not_found. Four quotes joined source newlines with spaces, while two
+short quotes appeared twice. Similar failed retries were already saved. Inspected
+only relevant saved source/response for diagnosis, with clinical text excluded
+from output and logs. No API key read, new paid request or real DB modification.
+
+Implemented clinical-extraction-v2-line-evidence request format with numbered
+original source lines and source_line_start/end quotation locators. Backend
+constrains matching to the range, restores whitespace-only differences to exact
+source text/Unicode offsets and rejects word/case/punctuation/number changes,
+invalid ranges and ambiguity. Canonical evidence storage and legacy quote-only
+responses remain supported. Added configuration_current metadata so the failed
+old configuration can explicitly start a fresh generation in normal UI. Existing
+same-configuration failures retain targeted retry. Clinical edit preparation
+preserves valid stored repeated-quote offsets. Added focused regression coverage
+for line scoping, whitespace, Unicode, ambiguity, configuration migration and saves.
+
+Verification: 187 selected backend checks passed, 50 frontend checks passed,
+production build passed (10-resource release 3d2c91c7df9c70d3). Existing dependency
+deprecation warning remains. Parent handoff records the new real failure and the
+pending live corrected retest, while retaining frozen 10 November 173/48 proof.
+User should restart backend, rebuild/load frontend and explicitly Generate clinical
+draft for this approved recording. No corrected live API run or screenshot was
+performed here. No commit or GitHub push requested/performed.
+
+## 11 November 2026 - Follow-up on failed live clinical v2 retry
+
+User reports another generic clinical validation error. Read-only latest attempts
+confirm v2 was running, HTTP 200 and invalid_evidence_lines. Source contains 97
+physical lines. Most references validate, but model invented ending line IDs
+101-104 and altered one quote. No transcript/response text or credentials logged.
+The previous change was insufficient for this sample's real model behaviour.
+
+Changed new wire format to clinical-extraction-v3-source-lines. Evidence uses only
+source_line, with strict per-request enum of existing nonblank IDs. Backend copies
+full original line text and derives Unicode offsets. Multiple lines use multiple
+evidence entries. Canonical saved evidence and legacy quote/range parser retained.
+Updated synthetic API integration to exercise line-only responses plus regression
+checks for blank/invalid IDs, repeated answers, Unicode and long final lines.
+Existing changed-configuration UI supports explicit fresh generation. No frontend
+code change or rebuild required for this follow-up.
+
+Offline affected-source check verified all 49 allowed lines reconstruct exactly
+and excludes invalid 101/104 IDs. No paid API request or real DB mutation performed.
+Updated parent report handoff with failed-v2 history and pending explicit v3 retest.
+Source selection/fact interpretation still require reviewer verification. The live
+v3 model response remains pending. No commit or push requested/performed.
+Final v3 regression result: 196 selected backend checks passed with the existing dependency deprecation warning. No new frontend change or live request was needed for this verification.
+
+## 12 November 2026 - Clinical v3 acceptance and test-guide confirmation
+
+User confirms clinical extraction now works after v3 and asks if tests are properly
+listed. Verified the parent handoff contains 15 unique PP-C7 designs and 15 matching
+numbered run instructions. Each supplies steps, expected checks and evidence needs.
+Updated the handoff with user-reported successful live generation on the affected
+recording, retaining earlier failures as revision history. A new fact-by-fact
+clinical review, screenshot, named tester and exact run time were not supplied.
+No new model request, API-key access or application code change performed.
+
+## 12 November 2026 - Publish extraction correction
+
+User requests committing and pushing the latest extraction changes to GitHub.
+Publish v3 source-line evidence with allowed-ID schema, direct source copying,
+legacy-response support, preserved located clinical edits and fresh generation
+for changed failed-run configuration. Include regression tests and documentation.
+The user's successful live extraction confirmation is recorded above. Fresh
+publication checks passed: 196 selected backend tests, 50 frontend tests and
+production build. One existing dependency deprecation warning remains.
+
+Related testing clarification: screenshots are optional supporting evidence under
+the reviewed Chapter 7 template. Actual tester/date/outcome observations and
+terminal results can supply the case records. The parent report handoff remains
+outside this application repository. Generated report proof, actual recordings,
+databases, environment credentials and builds stay local.
+
+GitHub fetch succeeded using normal Windows credential access. Main and origin/main
+were aligned before commit. Intended commit message is Fix clinical extraction
+evidence with validated source line IDs. Perform a normal push to main and verify
+the remote SHA before reporting completion.

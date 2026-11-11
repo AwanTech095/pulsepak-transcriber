@@ -16,6 +16,7 @@ export type ClinicalDraft = { schema_version: string; status: 'draft'; content: 
 export type ClinicalRun = {
   status: 'not_started' | 'queued' | 'processing' | 'completed' | 'failed' | 'cancelled'
   run_id?: string; stale?: boolean; is_latest?: boolean; error?: string | null; created_at?: string
+  configuration_current?: boolean
   input_revision?: number; draft_revision?: number | null; review_version?: number | null
   approved_revision?: number | null; approved_at?: string | null
   clinical_approval_status?: string; draft: ClinicalDraft | null

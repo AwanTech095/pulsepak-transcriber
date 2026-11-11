@@ -7,7 +7,8 @@ import pytest
 
 import check_clinical_extraction as check
 from main_app.clinical_extraction import (
-    MODEL, PROMPT_PATH, ExtractionError, attach_evidence, build_request, parse_response,
+    MODEL, PROMPT_PATH, ExtractionError, attach_evidence, build_request, evidence_location,
+    numbered_source, parse_response,
 )
 
 FIXTURES = Path(__file__).parent / "fixtures/clinical_extraction"
@@ -41,12 +42,14 @@ def test_single_structured_request_validates_and_saves_isolated_artifacts(tmp_pa
         assert body["model"] == MODEL
         assert body["store"] is False
         assert body["messages"] == [{"role": "system", "content": prompt},
-                                    {"role": "user", "content": data["source_text"]}]
+                                    {"role": "user", "content": json.dumps(numbered_source(data["source_text"]), ensure_ascii=False)}]
         spec = body["response_format"]["json_schema"]
         assert spec["strict"] is True
         evidence = spec["schema"]["$defs"]["Evidence"]
-        assert evidence["required"] == ["quote"]
-        assert set(evidence["properties"]) == {"quote"}
+        assert set(evidence["required"]) == {"source_line"}
+        assert set(evidence["properties"]) == set(evidence["required"])
+        assert evidence["properties"]["source_line"]["enum"] == [
+            line["line"] for line in numbered_source(data["source_text"])["transcript_lines"]]
         assert evidence["additionalProperties"] is False
         assert len(spec["schema"]["required"]) == 12
         assert "expected_draft" not in request.content.decode()
@@ -143,6 +146,66 @@ def test_unique_unicode_quote_gets_local_code_point_offsets():
     content = attach_evidence(wire, source)
     assert content.patient_information[0].evidence[0].start == 2
     content.validate_evidence(source)
+
+
+def test_line_locator_disambiguates_repeated_answers_and_preserves_unicode_offsets():
+    source = "\U0001f642 First question?\r\nYes.\r\nSecond question?\r\nYes."
+    span = evidence_location({"quote": "Yes.", "source_line_start": 4, "source_line_end": 4}, source)
+    assert span == {"quote": "Yes.", "start": source.rindex("Yes."), "end": len(source)}
+
+
+def test_source_line_copies_original_text_and_selected_repeated_occurrence():
+    source = "\U0001f642 First question?\r\n  Yes. \r\nSecond question?\r\n  Yes. \r\n"
+    span = evidence_location({"source_line": 4}, source)
+    assert span == {"quote": "Yes.", "start": source.rindex("Yes."), "end": source.rindex("Yes.") + 4}
+    assert source[span["start"]:span["end"]] == span["quote"]
+
+
+@pytest.mark.parametrize("number", [0, -1, 4, True, "1", None, 2])
+def test_source_line_rejects_invalid_or_blank_lines(number):
+    with pytest.raises(ExtractionError, match="invalid_evidence_lines"):
+        evidence_location({"source_line": number}, "First.\n\nLast.")
+
+
+def test_request_only_allows_existing_nonblank_line_ids():
+    source = "\U0001f642 First.\r\n\r\nLong final line. More than one sentence."
+    request = build_request(source, "Use source lines.")
+    schema = request["response_format"]["json_schema"]["schema"]["$defs"]["Evidence"]
+    assert schema["properties"]["source_line"]["enum"] == [1, 3]
+    assert json.loads(request["messages"][1]["content"])["transcript_lines"] == [
+        {"line": 1, "text": "\U0001f642 First.\r\n"},
+        {"line": 3, "text": "Long final line. More than one sentence."},
+    ]
+    assert evidence_location({"source_line": 3}, source)["quote"] == "Long final line. More than one sentence."
+
+
+def test_whitespace_joined_question_answer_restores_exact_saved_quote():
+    source = "Earlier.\nAny pain?\r\n\r\nNo pain.\nLater."
+    span = evidence_location({"quote": "Any pain? No pain.", "source_line_start": 2, "source_line_end": 4}, source)
+    assert span["quote"] == "Any pain?\r\n\r\nNo pain."
+    assert source[span["start"]:span["end"]] == span["quote"]
+
+
+@pytest.mark.parametrize("first,last", [(0, 1), (2, 1), (1, 9), (True, 1), (1, None)])
+def test_invalid_line_locators_are_rejected(first, last):
+    with pytest.raises(ExtractionError, match="invalid_evidence_lines"):
+        evidence_location({"quote": "Yes.", "source_line_start": first, "source_line_end": last}, "Yes.")
+
+
+def test_line_locator_never_falls_back_to_a_different_source_line():
+    with pytest.raises(ExtractionError, match="evidence_not_found"):
+        evidence_location({"quote": "No pain.", "source_line_start": 1, "source_line_end": 1}, "Pain present.\nNo pain.")
+
+
+def test_repetition_in_selected_range_is_still_rejected():
+    with pytest.raises(ExtractionError, match="ambiguous_evidence"):
+        evidence_location({"quote": "Yes.", "source_line_start": 1, "source_line_end": 2}, "Yes.\nYes.")
+
+
+@pytest.mark.parametrize("quote", ["No fever.", "no pain.", "No pain!", "No 5 mg."])
+def test_evidence_matching_does_not_repair_words_punctuation_case_or_numbers(quote):
+    with pytest.raises(ExtractionError, match="evidence_not_found"):
+        evidence_location({"quote": quote, "source_line_start": 1, "source_line_end": 1}, "No pain. No 50 mg.")
 
 
 @pytest.mark.parametrize("kind", ["medication", "measurement"])

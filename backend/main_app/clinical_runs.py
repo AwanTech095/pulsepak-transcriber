@@ -109,6 +109,12 @@ class ClinicalRuns:
 
     def _describe(self, conn, job, run, *, detail=True):
         result = {key: value for key, value in run.items() if key != 'request'}
+        try:
+            prompt = PROMPT_PATH.read_text(encoding='utf-8').strip()
+            request = build_request(run['input_snapshot']['english_text'], prompt)
+            result['configuration_current'] = text_hash(encoded(request)) == run['request_sha256']
+        except (OSError, ExtractionError):
+            result['configuration_current'] = False
         state = self._review(conn, job, run)
         latest = self._read(conn, job['id'])
         result.update(stale=not self._current(job, run), human_review_required=True,

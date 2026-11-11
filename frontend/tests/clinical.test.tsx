@@ -130,6 +130,23 @@ test('failed extraction presents explicit retry instead of a second untargeted g
   assert.doesNotMatch(button(html, 'Retry extraction'), /disabled=/)
 })
 
+test('failed extraction using old configuration allows an explicit fresh generation', () => {
+  const state = clinicalEditor(initialClinicalEditor, { type: 'remote', run: { ...run, status: 'failed', draft: null, configuration_current: false } })
+  const html = view(state)
+  assert.doesNotMatch(button(html, 'Generate clinical draft'), /disabled=/)
+  assert.doesNotMatch(html, />Retry extraction</)
+})
+
+test('saving a located repeated quote preserves the selected occurrence', () => {
+  const content = structuredClone(run.draft!.content)
+  const source = fixture.source_text + '\n' + fixture.source_text
+  const quote = content.medical_history[0].evidence[0].quote
+  const start = source.lastIndexOf(quote)
+  content.medical_history[0].evidence = [{ quote, start: [...source.slice(0, start)].length, end: [...source.slice(0, start + quote.length)].length }]
+  const prepared = prepareClinicalContent(content, source)
+  assert.deepEqual(prepared.medical_history[0].evidence, content.medical_history[0].evidence)
+})
+
 test('quote preparation calculates Unicode code-point offsets without normalizing source', () => {
   const content = structuredClone(run.draft!.content)
   const source = '\u{1F642}\r\n' + fixture.source_text
@@ -143,7 +160,9 @@ test('missing or repeated quotes cannot be submitted as grounded clinical facts'
   content.medical_history[0].evidence[0].quote = 'Not in source'
   assert.throws(() => prepareClinicalContent(content, fixture.source_text), /does not match/)
   const quote = run.draft!.content.medical_history[0].evidence[0].quote
-  assert.throws(() => prepareClinicalContent(run.draft!.content, fixture.source_text + quote), /more than once/)
+  const unlocated = structuredClone(run.draft!.content)
+  unlocated.medical_history[0].evidence[0].start = -1
+  assert.throws(() => prepareClinicalContent(unlocated, fixture.source_text + quote), /more than once/)
 })
 
 test('new medicine details stay null and receive missing flags; empty facts need correction', () => {

@@ -59,6 +59,10 @@ export function prepareClinicalContent(content: ClinicalContent, source: string)
     }
     if (!item.evidence.length) throw new Error('Every clinical item needs an exact supporting quote.')
     item.evidence = item.evidence.map(span => {
+      const characters = [...source]
+      if (span.quote.trim() && Number.isInteger(span.start) && Number.isInteger(span.end)
+        && span.start >= 0 && span.end > span.start && span.end <= characters.length
+        && characters.slice(span.start, span.end).join('') === span.quote) return { ...span }
       const start = source.indexOf(span.quote)
       if (!span.quote.trim() || start < 0) throw new Error('An evidence quote does not match the saved English transcript exactly.')
       if (source.indexOf(span.quote, start + 1) !== -1) throw new Error('An evidence quote appears more than once. Include adjacent words to identify it.')
