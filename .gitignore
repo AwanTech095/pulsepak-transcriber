@@ -25,6 +25,8 @@ recordings/
 transcripts/
 uploads/
 outputs/
+transcription_eval/
+todo/clinical_extraction_evaluation/
 *.wav
 *.mp3
 *.mp4

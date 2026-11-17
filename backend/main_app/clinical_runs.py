@@ -14,6 +14,7 @@ from .clinical_extraction import (
     load_json, parse_response, request_once, text_hash, validate_details,
 )
 from .clinical_schema import ClinicalDraft
+from .clinical_exports import snapshot as export_snapshot, initial_json, experiment_zip
 
 ACTIVE = {"queued", "processing"}
 
@@ -211,6 +212,17 @@ class ClinicalRuns:
             rows = conn.execute('SELECT payload FROM clinical_extraction_runs WHERE job_id=? ORDER BY rowid', (job_id,))
             return {'job_id': job_id, 'runs': [self._describe(conn, job, json.loads(row[0]), detail=False)
                                              for row in rows.fetchall()]}
+        return self.reviews._run(job_id, action)
+
+    def export(self, job_id, run_id, format):
+        def action(conn, job):
+            run = self._read(conn, job_id, run_id)
+            if run is None:
+                raise HTTPException(404, 'Clinical extraction run not found for this recording.')
+            source, initial, metadata = export_snapshot(conn, job, run, self._current(job, run))
+            if format == 'json':
+                return initial_json(initial)
+            return experiment_zip(source, initial, metadata, run)
         return self.reviews._run(job_id, action)
 
     def recover(self):

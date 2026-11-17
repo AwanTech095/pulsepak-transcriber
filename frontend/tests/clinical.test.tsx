@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import fixture from '../../backend/tests/fixtures/clinical_extraction/history.json'
 import { ClinicalDraftView } from '../src/components/ClinicalPanel'
 import { clinicalEditor, clinicalPermissions, initialClinicalEditor, newClinicalItem, prepareClinicalContent } from '../src/clinicalReviewState'
-import { approveClinical, saveClinical, type ClinicalContent, type ClinicalRun } from '../src/clinicalApi'
+import { approveClinical, saveClinical, downloadClinicalExport, type ClinicalContent, type ClinicalRun } from '../src/clinicalApi'
 import { ApiError, type Job } from '../src/api'
 
 const job = { id: 'synthetic-job', status: 'approved', current_revision: 2, approved_revision: 2, review_version: 4 } as Job
@@ -192,5 +192,38 @@ test('clinical API sends exact independent review versions and handles validatio
     assert.equal(calls[1].body.transcript_base_version, 4)
     globalThis.fetch = async () => new Response(JSON.stringify({ detail: [{ loc: ['body', 'content', 'allergies'], msg: 'Field required' }] }), { status: 422 })
     await assert.rejects(() => approveClinical(job.id, run.run_id!, 4, 4, 2), (error: unknown) => error instanceof ApiError && error.message.includes('content.allergies: Field required'))
+  } finally { globalThis.fetch = originalFetch }
+})
+
+test('clinical export controls target initial JSON and experiment evidence even during unsaved review', () => {
+  const html = view(changed())
+  assert.doesNotMatch(button(html, 'Download initial JSON'), /disabled=/)
+  assert.doesNotMatch(button(html, 'Download experiment files'), /disabled=/)
+  assert.match(button(view(loaded(), { online: false }), 'Download initial JSON'), /disabled=""/)
+  const failed = clinicalEditor(initialClinicalEditor, { type: 'remote', run: { ...run, status: 'failed', draft: null } })
+  const failedHtml = view(failed)
+  assert.match(button(failedHtml, 'Download initial JSON'), /disabled=""/)
+  assert.doesNotMatch(button(failedHtml, 'Download experiment files'), /disabled=/)
+  const notStarted = clinicalEditor(initialClinicalEditor, { type: 'remote', run: { status: 'not_started', draft: null } })
+  assert.match(button(view(notStarted), 'Download initial JSON'), /disabled=""/)
+  assert.match(button(view(notStarted), 'Download experiment files'), /disabled=""/)
+})
+
+test('clinical downloads request exact run artifacts and surface server errors', async () => {
+  const originalFetch = globalThis.fetch
+  const paths: string[] = []
+  globalThis.fetch = async input => {
+    paths.push(String(input))
+    return new Response('artifact bytes', { status: 200, headers: { 'Content-Disposition': 'attachment; filename="initial-run.json"' } })
+  }
+  try {
+    const result = await downloadClinicalExport(job.id, run.run_id!, 'json')
+    assert.equal(result.filename, 'initial-run.json')
+    assert.equal(await result.blob.text(), 'artifact bytes')
+    await downloadClinicalExport(job.id, run.run_id!, 'zip')
+    assert.match(paths[0], /synthetic-run\/export.json$/)
+    assert.match(paths[1], /synthetic-run\/experiment.zip$/)
+    globalThis.fetch = async () => new Response(JSON.stringify({ detail: 'No initial draft for failed run.' }), { status: 409 })
+    await assert.rejects(() => downloadClinicalExport(job.id, run.run_id!, 'json'), /No initial draft/)
   } finally { globalThis.fetch = originalFetch }
 })

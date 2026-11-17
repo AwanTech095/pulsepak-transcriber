@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { clinicalGroups, type ClinicalGroup, type ClinicalItem } from '../clinicalApi'
+import { clinicalGroups, downloadClinicalExport, type ClinicalGroup, type ClinicalItem } from '../clinicalApi'
 import type { ViewProps } from './ClinicalPanel'
 import { Icon } from './Icon'
 
@@ -15,6 +15,8 @@ const eventLabels: Record<string, string> = { draft_created: 'Draft generated', 
 
 export function ClinicalDraftView(p: ViewProps) {
   const [selected, setSelected] = useState<ClinicalGroup | null>(null)
+  const [downloading, setDownloading] = useState(false)
+  const [downloadError, setDownloadError] = useState('')
   const run = p.state.remote
   const content = p.state.content
   const failed = run?.status === 'failed' || run?.status === 'cancelled'
@@ -24,11 +26,26 @@ export function ClinicalDraftView(p: ViewProps) {
   const active = selected ?? clinicalGroups.find(group => content?.[group].length) ?? clinicalGroups[0]
   const hadApproval = p.history?.events.some(event => event.event === 'approved' && event.revision === revision)
   const total = content ? clinicalGroups.reduce((count, group) => count + content[group].length, 0) : 0
+  const downloadDisabled = p.busy || p.loading || !p.online || downloading || !run?.run_id || p.permissions.active
+  async function download(kind: 'json' | 'zip') {
+    if (downloadDisabled || !run?.run_id) return
+    setDownloading(true); setDownloadError('')
+    try {
+      const file = await downloadClinicalExport(p.job.id, run.run_id, kind)
+      const url = URL.createObjectURL(file.blob)
+      const anchor = document.createElement('a')
+      anchor.href = url; anchor.download = file.filename
+      document.body.appendChild(anchor); anchor.click(); anchor.remove()
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    } catch (error) { setDownloadError((error as Error).message) }
+    finally { setDownloading(false) }
+  }
   return <section className="clinical-panel clinical-composed" aria-label="Clinical draft">
     <header className="clinical-document-header"><div><span className="clinical-eyebrow">{revision ? `Clinical revision ${revision}` : 'Consultation record'}</span>
       <h2>Consultation summary</h2></div><span className={`state ${run?.stale || p.state.dirty || historical ? 'paused' : run?.approved_revision ? 'ok' : 'idle'}`}>
         {run?.stale ? 'Outdated transcript' : historical ? `Historical revision ${revision}` : p.state.dirty ? 'Unsaved changes' : run?.approved_revision ? `Approved revision ${run.approved_revision}` : 'Awaiting review'}</span></header>
     {p.error && <div className="banner bad" role="alert">{p.error}</div>}
+    {downloadError && <div className="banner bad" role="alert">{downloadError}</div>}
     {p.notice && <p className="clinical-notice" role="status">{p.notice}</p>}
     {!p.online && <p className="banner warning">Reconnect to save the clinical draft. Unsaved edits are retained in this page.</p>}
     {!p.permissions.inputReady && <p className="banner warning">Save and approve the current transcripts before generating or approving a clinical draft.</p>}
@@ -38,6 +55,12 @@ export function ClinicalDraftView(p: ViewProps) {
       {(!content || run?.stale || run?.is_latest === false) && <button className="btn p" disabled={!p.permissions.canGenerate || !p.configured || (!!failed && !run?.stale && !configurationChanged)} onClick={p.onGenerate}>Generate clinical draft</button>}
       {failed && !run?.stale && !configurationChanged && <button className="btn s" disabled={!p.permissions.canGenerate || !p.configured} onClick={p.onRetry}>Retry extraction</button>}
       {content && <span className="clinical-item-total">{total} recorded {total === 1 ? 'detail' : 'details'}</span>}
+      <button className="btn s" disabled={downloadDisabled || run?.status !== 'completed'}
+        title={run?.status === 'completed' ? 'Download the initial generated clinical revision' : 'Available after a clinical draft is generated'}
+        onClick={() => void download('json')}>Download initial JSON</button>
+      <button className="btn s" disabled={downloadDisabled}
+        title={run?.run_id ? 'Download the selected extraction run and its metadata' : 'Available after an extraction run'}
+        onClick={() => void download('zip')}>Download experiment files</button>
       <div className="sp" /><button className="link" disabled={p.busy || !p.online} onClick={p.onReload}><Icon name="rotate" size={14} />Reload</button>
     </div>
     {(p.loading || p.permissions.active) && <p className="mut small" role="status">{p.permissions.active ? 'Preparing clinical draft…' : 'Loading clinical draft…'}</p>}

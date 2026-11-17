@@ -271,6 +271,18 @@ def create_app(data_dir: Path | None = None, provider=None):
     def clinical_run(job_id: UUID, run_id: UUID):
         return clinical.get(str(job_id), str(run_id))
 
+    @app.get('/api/jobs/{job_id}/clinical-extraction/runs/{run_id}/export.json')
+    def download_clinical_initial(job_id: UUID, run_id: UUID):
+        return Response(clinical.export(str(job_id), str(run_id), 'json'), media_type='application/json',
+                        headers={'Content-Disposition': f'attachment; filename="clinical-initial-{job_id}-{run_id}.json"',
+                                 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff'})
+
+    @app.get('/api/jobs/{job_id}/clinical-extraction/runs/{run_id}/experiment.zip')
+    def download_clinical_experiment(job_id: UUID, run_id: UUID):
+        return Response(clinical.export(str(job_id), str(run_id), 'zip'), media_type='application/zip',
+                        headers={'Content-Disposition': f'attachment; filename="clinical-experiment-{job_id}-{run_id}.zip"',
+                                 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff'})
+
     @app.get('/api/jobs/{job_id}/clinical-extraction/runs/{run_id}/revisions')
     def clinical_revisions(job_id: UUID, run_id: UUID):
         return clinical.revisions(str(job_id), str(run_id))

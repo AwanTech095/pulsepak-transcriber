@@ -36,3 +36,10 @@ export const saveClinical = (id: string, run: string, base_version: number, tran
   response<ClinicalRun>(fetch(`${runUrl(id, run)}/review`, { ...post({ base_version, transcript_base_version, content }), method: 'PUT' }))
 export const approveClinical = (id: string, run: string, base_version: number, transcript_base_version: number, revision: number) =>
   response<ClinicalRun>(fetch(`${runUrl(id, run)}/approve`, post({ base_version, transcript_base_version, revision })))
+
+export async function downloadClinicalExport(id: string, run: string, kind: 'json' | 'zip') {
+  const res = await fetch(`${runUrl(id, run)}/${kind === 'json' ? 'export.json' : 'experiment.zip'}`)
+  if (!res.ok) await response<never>(Promise.resolve(res))
+  return { blob: await res.blob(), filename: res.headers.get('Content-Disposition')?.match(/filename="([^"]+)"/)?.[1]
+    ?? `clinical-${id}-${run}.${kind}` }
+}
