@@ -8,7 +8,7 @@ import pytest
 import check_clinical_extraction as check
 from main_app.clinical_extraction import (
     MODEL, PROMPT_PATH, ExtractionError, attach_evidence, build_request, evidence_location,
-    numbered_source, parse_response,
+    numbered_source, parse_response, validate_details,
 )
 
 FIXTURES = Path(__file__).parent / "fixtures/clinical_extraction"
@@ -209,14 +209,54 @@ def test_evidence_matching_does_not_repair_words_punctuation_case_or_numbers(quo
 
 
 @pytest.mark.parametrize("kind", ["medication", "measurement"])
-def test_null_details_need_explicit_missing_flags(kind):
+def test_response_null_details_get_missing_flags_without_changing_facts_or_raw_payload(kind):
     data, wire = fixture()
     if kind == "medication":
         wire["medications"][0]["missing_details"].remove("dose")
     else:
         wire["measurements"][0]["unit"] = None
+    original = deepcopy(wire)
+    additions = []
+    actual = attach_evidence(wire, data['source_text'], derived_details=additions)
+    assert wire == original  # Stored provider evidence must stay exactly as returned.
+    assert len(additions) == 1
+    group = 'medications' if kind == 'medication' else 'measurements'
+    field = 'dose' if kind == 'medication' else 'unit'
+    assert additions == [{'group': group, 'item_index': 0, 'fields': [field]}]
+    assert getattr(actual, group)[0].model_dump()[field] is None
+    assert field in getattr(actual, group)[0].missing_details
+    for name, items in actual.model_dump().items():
+        for index, item in enumerate(items):
+            assert {k: v for k, v in item.items() if k not in ('evidence', 'missing_details')} == {
+                k: v for k, v in original[name][index].items() if k not in ('evidence', 'missing_details')}
+    actual.validate_evidence(data['source_text'])
+    validate_details(actual)
+    # Reviewer edits retain strict consistency checks instead of silent repair.
+    getattr(actual, group)[0].missing_details.remove(field)
     with pytest.raises(ExtractionError, match="missing_detail_flags"):
-        attach_evidence(wire, data["source_text"])
+        validate_details(actual)
+
+
+def test_response_derivation_preserves_existing_flags_and_rejects_empty_or_invalid_details():
+    data, wire = fixture()
+    wire['medications'][0]['missing_details'] = ['needs_clarification']
+    original = deepcopy(wire)
+    additions = []
+    actual = attach_evidence(wire, data['source_text'], derived_details=additions)
+    flags = actual.medications[0].missing_details
+    assert flags[0] == 'needs_clarification'
+    expected = [key for key in ('name', 'dose', 'unit', 'route', 'frequency', 'duration')
+                if original['medications'][0][key] is None]
+    assert flags[1:] == expected
+    assert len(flags) == len(set(flags))
+    second_additions = []
+    # Reparse equivalent model facts with complete flags: no new derived flags.
+    wire['medications'][0]['missing_details'] = flags.copy()
+    attach_evidence(wire, data['source_text'], derived_details=second_additions)
+    assert second_additions == []
+    wire['medications'][0]['dose'] = ' '
+    with pytest.raises(ExtractionError, match='empty_medication_detail'):
+        attach_evidence(wire, data['source_text'])
 
 
 @pytest.mark.parametrize("text", ["", "   ", "x" * 30001])
@@ -266,3 +306,34 @@ def test_html_review_escapes_source_and_model_text():
     result = check.review_html("<img src=x onerror=alert(1)>", content)
     assert "<script>" not in result and "<img " not in result
     assert "&lt;script&gt;" in result and "&lt;img " in result
+
+
+def test_saved_response_audit_is_read_only_offline_and_omits_consultation_text(tmp_path, monkeypatch):
+    import hashlib
+    import sqlite3
+    import audit_clinical_runs
+
+    data, wire = fixture()
+    wire['medications'][0]['missing_details'] = []
+    run = {'run_id': 'synthetic-run', 'job_id': 'synthetic-job', 'status': 'failed',
+           'failure_code': 'missing_detail_flags', 'prompt_version': 'clinical-extraction-v3-source-lines',
+           'raw_response_text': json.dumps(completion(wire)),
+           'metadata': {'http_status': 200},
+           'input_snapshot': {'english_text': data['source_text'], 'english_sha256': check.text_hash(data['source_text'])}}
+    db = tmp_path/'jobs.sqlite3'
+    with sqlite3.connect(db) as conn:
+        conn.execute('CREATE TABLE clinical_extraction_runs (payload TEXT NOT NULL)')
+        conn.execute('INSERT INTO clinical_extraction_runs VALUES (?)', (json.dumps(run),))
+    before = hashlib.sha256(db.read_bytes()).hexdigest()
+    monkeypatch.setattr(httpx, 'Client', lambda *a, **kw: pytest.fail('Audit must not make network calls'))
+    output = tmp_path/'audit'
+    assert audit_clinical_runs.main(['--db', str(db), '--output-dir', str(output)]) == 0
+    assert hashlib.sha256(db.read_bytes()).hexdigest() == before
+    report = json.loads((output/'diagnostics.json').read_text())
+    assert report['new_api_requests'] == 0 and report['database_modified'] is False
+    assert report['runs'][0]['status'] == 'failed'  # Historical status is preserved.
+    assert report['runs'][0]['replay_status'] == 'validated'
+    assert report['runs'][0]['derived_missing_details']
+    text = (output/'diagnostics.json').read_text()
+    assert 'raw_response_text' not in text and 'english_text' not in text
+    assert data['source_text'] not in text

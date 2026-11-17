@@ -124,6 +124,40 @@ def test_invalid_start_is_blocked_without_provider_requests(tmp_path, mode):
         assert client.get(f"/api/jobs/{job['id']}/clinical-extraction/runs").json()['runs'] == []
 
 
+def test_omitted_null_flags_complete_in_one_request_and_persist_audit_with_raw_response(tmp_path):
+    job = setup(tmp_path)
+    _, wire = fixture()
+    wire['medications'][0]['missing_details'] = []
+    wire['measurements'][0]['unit'] = None
+    wire['measurements'][0]['missing_details'] = []
+    raw = completion(wire)
+    calls = []
+
+    def handler(request):
+        calls.append(request)
+        return httpx.Response(200, json=raw)
+
+    url = f"/api/jobs/{job['id']}"
+    with TestClient(create_app(tmp_path, provider(handler))) as client:
+        before = client.get(url).json()
+        assert client.post(url + '/clinical-extraction', json=body(job)).status_code == 200
+        run = wait(client, url, 'completed')
+        assert run['raw_response'] == raw
+        assert run['derived_missing_details']
+        med = run['draft']['content']['medications'][0]
+        assert med['dose'] is None and 'dose' in med['missing_details']
+        measurement = run['draft']['content']['measurements'][0]
+        assert measurement['unit'] is None and 'unit' in measurement['missing_details']
+        assert run['clinical_approval_status'] == 'not_reviewed'
+        assert client.get(url).json() == before
+        assert client.post(url + '/clinical-extraction', json=body(job)).json()['run_id'] == run['run_id']
+        assert len(calls) == 1
+    with TestClient(create_app(tmp_path, provider(lambda _: pytest.fail('No restart request')))) as client:
+        restored = client.get(url + '/clinical-extraction').json()
+        assert restored['derived_missing_details'] == run['derived_missing_details']
+        assert restored['raw_response'] == raw
+
+
 def test_concurrent_starts_share_one_run_and_deletion_waits(tmp_path):
     job = setup(tmp_path)
     url = f"/api/jobs/{job['id']}"

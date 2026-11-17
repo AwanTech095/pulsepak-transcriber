@@ -12,7 +12,7 @@ import httpx
 from .clinical_schema import ClinicalContent
 
 MODEL = "gpt-4.1-mini"
-PROMPT_VERSION = "clinical-extraction-v3-source-lines"
+PROMPT_VERSION = "clinical-extraction-v4-derived-missing-details"
 PROMPT_PATH = Path(__file__).resolve().parents[1] / "prompts/clinical_extraction_v1.txt"
 MAX_SOURCE_CHARACTERS = 30_000
 
@@ -141,7 +141,7 @@ def evidence_location(span, source):
     return {"quote": source[start:end], "start": start, "end": end}
 
 
-def attach_evidence(payload, source):
+def attach_evidence(payload, source, *, derived_details=None):
     content = deepcopy(payload)
     if not isinstance(content, dict):
         raise ExtractionError("invalid_content")
@@ -160,8 +160,27 @@ def attach_evidence(payload, source):
                 span.update(located)
     validated = ClinicalContent.model_validate(content)
     validated.validate_evidence(source)
+    additions = derive_missing_detail_flags(validated)
+    if derived_details is not None:
+        derived_details.extend(additions)
     validate_details(validated)
     return validated
+
+
+def derive_missing_detail_flags(validated):
+    """Label existing nulls mechanically; never fill a clinical field or infer facts."""
+    additions = []
+    for group, fields in (
+        ('medications', ('name', 'dose', 'unit', 'route', 'frequency', 'duration')),
+        ('measurements', ('unit',)),
+    ):
+        for index, item in enumerate(getattr(validated, group)):
+            missing = [field for field in fields
+                       if getattr(item, field) is None and field not in item.missing_details]
+            if missing:
+                item.missing_details.extend(missing)
+                additions.append({'group': group, 'item_index': index, 'fields': missing})
+    return additions
 
 
 def validate_details(validated):
@@ -183,7 +202,7 @@ def validate_details(validated):
             raise ExtractionError("missing_detail_flags")
 
 
-def parse_response(response, source):
+def parse_response(response, source, *, derived_details=None):
     if response.status_code != 200:
         raise ExtractionError(f"http_{response.status_code}")
     raw = load_json(response.content)
@@ -199,4 +218,4 @@ def parse_response(response, source):
     text = choice["message"].get("content")
     if not isinstance(text, str) or not text.strip():
         raise ExtractionError("empty_content")
-    return attach_evidence(load_json(text), source), raw
+    return attach_evidence(load_json(text), source, derived_details=derived_details), raw

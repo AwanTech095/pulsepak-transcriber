@@ -1,5 +1,51 @@
 # Clinical extraction backend (milestones 3–4)
 
+## 17 November: omitted missing-field flags
+
+Saved v3 runs for recordings11 and12 returned HTTP200 but failed with
+`missing_detail_flags`. Medication fields such as dose, route or duration were
+already null, but the model omitted their exact names from `missing_details`.
+This is mechanical response inconsistency, not evidence that the API request
+failed. The older evidence-location fixes addressed different failures.
+
+Current version: `clinical-extraction-v4-derived-missing-details`. After strict
+schema and evidence validation, the backend adds any absent medication null-field
+flags (name/dose/unit/route/frequency/duration) and measurement unit flags. It
+never supplies a missing value, changes evidence, infers a clinical fact or
+approves the draft. Existing model clarification flags are retained. Raw provider
+responses remain unchanged; new runs record additions in `derived_missing_details`
+as group/item index/field names. Reviewer saves retain strict validation.
+
+The prompt also clarifies exact flag names, changing the request fingerprint.
+Restart the backend, reload the selected approved transcript and use **Generate
+clinical draft** for the new configuration. Existing successful/failed runs and
+review history remain available. A fresh generation is still an explicit paid
+text-only request; it does not retranscribe/retranslate the audio. The patch
+does not automatically rerun or rewrite old failed runs.
+
+### Offline inspection on either laptop
+
+From the repository root, using that laptop's latest code:
+
+```powershell
+.\backend\.venv\Scripts\python.exe backend/audit_clinical_runs.py
+```
+
+This command reads local `data/main_app/jobs.sqlite3` in read-only mode and
+replays saved responses through the current parser. It reads no API key and
+makes no network request. `--db` can identify a non-default local database.
+`--output-dir` can select a local output folder. The default output is under
+`outputs/clinical-validation-audit/<timestamp>/`, containing diagnostics.json
+and REPORT.md. Diagnostics include run IDs/statuses/failure codes, parser version,
+derived flag locations and response hashes, without consultation text.
+
+On this laptop, both17November failed v3 responses now validate in offline replay;
+the three retained successful v3 responses still validate. Older v1/v2 evidence
+failures can remain invalid. Replay only establishes mechanical validation of
+these responses, not semantic accuracy, clinical approval or live API reliability.
+The partner's failures are not diagnosed until her saved runs are inspected.
+No batch recording upload is needed to inspect an already saved response.
+
 ## Follow-up source-ID correction
 
 The live v2 retest still failed. It cited lines 101–104 in a 97-line transcript

@@ -329,7 +329,10 @@ class ClinicalRuns:
                 pass
             # Commit raw evidence before attempting schema/quote interpretation.
             self._update(job_id, run_id, expected={'processing'}, **evidence)
-            content, _ = parse_response(response, source)
+            derived_details = []
+            content, _ = parse_response(response, source, derived_details=derived_details)
+            self._update(job_id, run_id, expected={'processing'},
+                         derived_missing_details=derived_details)
             draft = ClinicalDraft.model_validate({
                 'schema_version': '1.0', 'status': 'draft', 'content': content.model_dump(),
                 'provenance': {'job_id': job_id, 'transcript_revision': run['input_snapshot']['revision'],
