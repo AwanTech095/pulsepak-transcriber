@@ -42,6 +42,7 @@ todo/clinical_extraction_evaluation/
 *.log
 
 # Machine-specific files
+mobile/app/google-services.json
 .DS_Store
 Thumbs.db
 .idea/

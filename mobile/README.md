@@ -15,13 +15,18 @@ visible. The launch screen should read "PulsePak" and "Connected care. Every vis
 
 The first build may download Gradle and Android dependencies. If the SDK is not
 found, configure the local Android SDK in Android Studio; do not commit local paths.
-The sign-in design now uses email and password fields for the planned native
-Firebase Authentication integration. No Firebase project configuration is in
-this workspace yet, so Sign in does not authenticate. Tap **Preview fictional
-patient demo**, then Open demo to view the fictional patient's home screen.
-Tap Sample visit record to open visit details. Google, Urdu, password reset
-and account setup are not connected yet. Back returns to the previous screen.
-No real account, server patient record or FHIR integration is implemented yet.
+The sign-in design uses native Firebase Authentication with email and password.
+See [FIREBASE_SETUP.md](FIREBASE_SETUP.md) to create the development project and
+add `app/google-services.json`. Until that file is present, the app builds but
+shows a configuration message instead of authenticating. Registration sends an
+email verification link; only verified accounts can reach the unlinked account
+screen. Password reset and sign-out are included. A live sign-up, email
+verification and sign-in test passed on the Redmi on 8 December 2026; the
+account reached the unlinked state. Tap **Preview fictional patient demo**, then Open
+demo to view the separate fictional patient's home screen.
+Tap Sample visit record to open visit details. Google and Urdu are not connected
+yet. Back returns to the previous screen.
+No server patient record or FHIR integration is implemented yet.
 The previous Keycloak browser sign-in experiment was removed from the Android
 app; `infra/keycloak/` remains historical local development setup, not the
 selected mobile authentication path. Phone/SMS sign-in is a later access method

@@ -69,19 +69,39 @@ private val Outline = Color(0xFFC5CFDD)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val account = FirebaseAccount(this)
         window.statusBarColor = android.graphics.Color.rgb(37, 52, 105)
         window.navigationBarColor = android.graphics.Color.WHITE
         @Suppress("DEPRECATION")
         window.decorView.systemUiVisibility = android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
         setContent {
             MaterialTheme {
+                var signedInEmail by remember { mutableStateOf(account.currentEmail) }
+                var registerMode by rememberSaveable { mutableStateOf(false) }
+                var authBusy by remember { mutableStateOf(false) }
+                var authMessage by remember { mutableStateOf<String?>(null) }
                 var home by rememberSaveable { mutableStateOf(false) }
                 var visitDetails by rememberSaveable { mutableStateOf(false) }
                 var demoPrompt by remember { mutableStateOf(false) }
                 BackHandler(enabled = home) {
                     if (visitDetails) visitDetails = false else home = false
                 }
-                if (home) {
+                if (signedInEmail != null) {
+                    Column(Modifier.fillMaxSize().background(Color.White).padding(24.dp),
+                        verticalArrangement = Arrangement.Center) {
+                        Text("Account connected", color = Navy, fontSize = 28.sp,
+                            fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(12.dp))
+                        Text(signedInEmail ?: "", color = Muted)
+                        Spacer(Modifier.height(12.dp))
+                        Text("No patient record is linked to this account yet.", color = TextDark)
+                        Spacer(Modifier.height(24.dp))
+                        Button(onClick = { account.signOut(); signedInEmail = null },
+                            colors = ButtonDefaults.buttonColors(containerColor = Blue)) {
+                            Text("Sign out")
+                        }
+                    }
+                } else if (home) {
                     if (visitDetails) {
                         VisitDetails(patient = DemoPatientData.patient,
                             onBack = { visitDetails = false })
@@ -92,13 +112,34 @@ class MainActivity : ComponentActivity() {
                     }
                 } else {
                     SignInScreen(
-                        onSignIn = {
-                            Toast.makeText(this, "Native account sign-in is being connected",
-                                Toast.LENGTH_SHORT).show()
+                        registerMode = registerMode,
+                        busy = authBusy,
+                        message = authMessage,
+                        onSubmit = { email, password ->
+                            authBusy = true
+                            authMessage = null
+                            val done: (Boolean, String) -> Unit = { ok, message ->
+                                runOnUiThread {
+                                    authBusy = false
+                                    authMessage = message
+                                    if (ok) signedInEmail = account.currentEmail
+                                }
+                            }
+                            if (registerMode) account.register(email, password, done)
+                            else account.signIn(email, password, done)
+                        },
+                        onResetPassword = { email ->
+                            account.resetPassword(email) { message ->
+                                runOnUiThread { authMessage = message }
+                            }
+                        },
+                        onToggleMode = {
+                            registerMode = !registerMode
+                            authMessage = null
                         },
                         onPreview = { demoPrompt = true },
                         onUnavailable = {
-                            Toast.makeText(this, "Account feature is not connected yet",
+                            Toast.makeText(this, "This option is not available yet",
                                 Toast.LENGTH_SHORT).show()
                         },
                     )
@@ -125,8 +166,9 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun SignInScreen(onSignIn: () -> Unit, onPreview: () -> Unit,
-    onUnavailable: () -> Unit) {
+private fun SignInScreen(registerMode: Boolean, busy: Boolean, message: String?,
+    onSubmit: (String, String) -> Unit, onResetPassword: (String) -> Unit,
+    onToggleMode: () -> Unit, onPreview: () -> Unit, onUnavailable: () -> Unit) {
     var email by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
@@ -136,7 +178,8 @@ private fun SignInScreen(onSignIn: () -> Unit, onPreview: () -> Unit,
             BrandHeader(onUnavailable)
             Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp)) {
                 Spacer(Modifier.height(32.dp))
-                Text("Sign in", color = Navy, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                Text(if (registerMode) "Set up account" else "Sign in", color = Navy,
+                    fontSize = 28.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(20.dp))
                 FloatingField("Email", email, { email = it }, "name@example.com",
                     "email", KeyboardType.Email)
@@ -149,16 +192,19 @@ private fun SignInScreen(onSignIn: () -> Unit, onPreview: () -> Unit,
                             color = Muted, fontSize = 13.sp)
                     })
                 Box(Modifier.fillMaxWidth()) {
-                    TextButton(onClick = onUnavailable, modifier = Modifier.align(Alignment.CenterEnd)) {
+                    TextButton(onClick = { onResetPassword(email) },
+                        modifier = Modifier.align(Alignment.CenterEnd)) {
                         Text("Forgot password?", color = Blue, fontWeight = FontWeight.SemiBold)
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-                Button(onClick = onSignIn,
+                if (message != null) Text(message, color = Muted, fontSize = 13.sp)
+                Button(onClick = { onSubmit(email.trim(), password) }, enabled = !busy,
                     modifier = Modifier.fillMaxWidth().height(58.dp),
                     shape = RoundedCornerShape(50),
                     colors = ButtonDefaults.buttonColors(containerColor = Blue)) {
-                    Text("Sign in", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Text(if (busy) "Please wait..." else if (registerMode) "Create account"
+                        else "Sign in", fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 }
                 TextButton(onClick = onPreview, modifier = Modifier.fillMaxWidth()) {
                     Text("Preview fictional patient demo", color = Blue)
@@ -184,12 +230,14 @@ private fun SignInScreen(onSignIn: () -> Unit, onPreview: () -> Unit,
         }
         Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp)) {
             Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFFE0E7EE)))
-            Box(Modifier.fillMaxWidth().height(58.dp).clickable(onClick = onUnavailable),
+            Box(Modifier.fillMaxWidth().height(58.dp).clickable(onClick = onToggleMode),
                 contentAlignment = Alignment.Center) {
                 Text(buildAnnotatedString {
-                    withStyle(SpanStyle(color = Color(0xFF49576D))) { append("First time? ") }
+                    withStyle(SpanStyle(color = Color(0xFF49576D))) {
+                        append(if (registerMode) "Already registered? " else "First time? ")
+                    }
                     withStyle(SpanStyle(color = Blue, fontWeight = FontWeight.SemiBold)) {
-                        append("Set up account")
+                        append(if (registerMode) "Sign in" else "Set up account")
                     }
                 }, fontSize = 16.sp)
             }
