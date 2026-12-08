@@ -35,6 +35,11 @@ from .diarization import SpeakerRuns, MODEL as DIARIZATION_MODEL
 from .clinical_runs import ClinicalRuns
 from .clinical_extraction import MODEL as EXTRACTION_MODEL
 from .clinical_schema import ClinicalContent
+from .auth import verifier_from_settings
+from .patients import Patients
+from .patient_routes import patient_router
+
+FROM_SETTINGS = object()  # create_app default: build the token verifier from backend settings
 
 ROOT = Path(__file__).resolve().parents[2]
 MAX_BYTES = 25_000_000
@@ -107,8 +112,11 @@ async def read_bounded(request: Request):
     return bytes(body)
 
 
-def create_app(data_dir: Path | None = None, provider=None):
+def create_app(data_dir: Path | None = None, provider=None, token_verifier=FROM_SETTINGS):
     store = Store(data_dir or ROOT / "data" / "main_app", recover=False)
+    patients = Patients(store)
+    if token_verifier is FROM_SETTINGS:
+        token_verifier = verifier_from_settings()  # None -> patient routes refuse (fail closed)
     reviews = Reviews(store)
     lifecycle = Lifecycle(store, recover=False)
     provider = provider or OpenAITranscriber(load_openai_key())
@@ -148,6 +156,7 @@ def create_app(data_dir: Path | None = None, provider=None):
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver"])
     app.add_middleware(CORSMiddleware, allow_origins=["http://127.0.0.1:5173", "http://localhost:5173"],
                        allow_methods=["GET", "POST", "PUT", "DELETE"], allow_headers=["Content-Type"])
+    app.include_router(patient_router(patients, token_verifier))
 
     def get_job(job_id: UUID):
         return reviews.get(str(job_id))

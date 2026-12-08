@@ -3,3 +3,4 @@ uvicorn>=0.35,<1
 httpx>=0.28,<1
 av>=14,<19
 numpy>=2,<3
+PyJWT[crypto]>=2.10,<3
