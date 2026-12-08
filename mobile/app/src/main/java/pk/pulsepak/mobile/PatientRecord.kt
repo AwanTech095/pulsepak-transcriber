@@ -3,18 +3,20 @@ package pk.pulsepak.mobile
 data class PatientRecord(
     val name: String,
     val registration: String,
-    val latestVisit: VisitRecord,
+    val latestVisit: VisitRecord?,
     val medicines: List<MedicineRecord>,
     val nextFollowUp: String?,
+    val demo: Boolean,
 )
 
 data class VisitRecord(
     val date: String,
     val clinician: String,
     val summary: String,
-    val bloodPressure: String,
-    val bloodGlucose: String,
+    val observations: List<ObservationRecord>,
 )
+
+data class ObservationRecord(val name: String, val value: String, val unit: String?)
 
 data class MedicineRecord(
     val name: String,
@@ -31,10 +33,13 @@ object DemoPatientData {
             date = "20 Jun 2026",
             clinician = "Dr. Sana Malik",
             summary = "Fatigue and body aches.",
-            bloodPressure = "132/86 mmHg",
-            bloodGlucose = "182 mg/dL",
+            observations = listOf(
+                ObservationRecord("Blood pressure", "132/86", "mmHg"),
+                ObservationRecord("Blood glucose", "182", "mg/dL"),
+            ),
         ),
         medicines = emptyList(),
         nextFollowUp = null,
+        demo = true,
     )
 }

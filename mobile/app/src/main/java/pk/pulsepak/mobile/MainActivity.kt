@@ -33,6 +33,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -70,6 +71,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val account = FirebaseAccount(this)
+        val patientApi = PatientApi()
         window.statusBarColor = android.graphics.Color.rgb(37, 52, 105)
         window.navigationBarColor = android.graphics.Color.WHITE
         @Suppress("DEPRECATION")
@@ -83,24 +85,58 @@ class MainActivity : ComponentActivity() {
                 var home by rememberSaveable { mutableStateOf(false) }
                 var visitDetails by rememberSaveable { mutableStateOf(false) }
                 var demoPrompt by remember { mutableStateOf(false) }
+                var patientResult by remember { mutableStateOf<PatientResult?>(null) }
+                var patientBusy by remember { mutableStateOf(false) }
+                var patientDetails by remember { mutableStateOf(false) }
+                fun readPatient() {
+                    patientBusy = true
+                    account.getIdToken { token ->
+                        if (token == null) runOnUiThread {
+                            patientBusy = false
+                            patientResult = PatientResult.Failure("Sign in again to verify your account.")
+                        } else patientApi.read(token) { result -> runOnUiThread {
+                            patientBusy = false
+                            patientResult = result
+                        } }
+                    }
+                }
+                LaunchedEffect(signedInEmail) {
+                    if (signedInEmail != null) readPatient()
+                }
                 BackHandler(enabled = home) {
                     if (visitDetails) visitDetails = false else home = false
                 }
                 if (signedInEmail != null) {
-                    Column(Modifier.fillMaxSize().background(Color.White).padding(24.dp),
-                        verticalArrangement = Arrangement.Center) {
-                        Text("Account connected", color = Navy, fontSize = 28.sp,
-                            fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(12.dp))
-                        Text(signedInEmail ?: "", color = Muted)
-                        Spacer(Modifier.height(12.dp))
-                        Text("No patient record is linked to this account yet.", color = TextDark)
-                        Spacer(Modifier.height(24.dp))
-                        Button(onClick = { account.signOut(); signedInEmail = null },
-                            colors = ButtonDefaults.buttonColors(containerColor = Blue)) {
-                            Text("Sign out")
-                        }
-                    }
+                    val record = (patientResult as? PatientResult.Linked)?.record
+                    if (record != null) {
+                        if (patientDetails && record.latestVisit != null) VisitDetails(record,
+                            onBack = { patientDetails = false })
+                        else PatientHome(record,
+                            onBack = {
+                                account.signOut(); signedInEmail = null
+                                patientResult = null; patientDetails = false
+                            }, onVisit = { patientDetails = true })
+                    } else PatientLinkScreen(
+                        email = signedInEmail ?: "",
+                        busy = patientBusy,
+                        result = patientResult,
+                        onRetry = { readPatient() },
+                        onLink = { id, code ->
+                            patientBusy = true
+                            account.getIdToken { token ->
+                                if (token == null) runOnUiThread {
+                                    patientBusy = false
+                                    patientResult = PatientResult.Failure("Sign in again to verify your account.")
+                                } else patientApi.link(token, id, code) { result -> runOnUiThread {
+                                    patientBusy = false
+                                    patientResult = result
+                                } }
+                            }
+                        },
+                        onSignOut = {
+                            account.signOut(); signedInEmail = null; patientResult = null
+                        },
+                    )
                 } else if (home) {
                     if (visitDetails) {
                         VisitDetails(patient = DemoPatientData.patient,
@@ -162,6 +198,41 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun PatientLinkScreen(email: String, busy: Boolean, result: PatientResult?,
+    onRetry: () -> Unit, onLink: (String, String) -> Unit, onSignOut: () -> Unit) {
+    var patientId by rememberSaveable { mutableStateOf("") }
+    var linkCode by remember { mutableStateOf("") }
+    Column(Modifier.fillMaxSize().background(Color.White).verticalScroll(rememberScrollState())
+        .padding(24.dp), verticalArrangement = Arrangement.Center) {
+        Text("Account connected", color = Navy, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(10.dp))
+        Text(email, color = Muted)
+        Spacer(Modifier.height(24.dp))
+        when (result) {
+            is PatientResult.Failure -> Text(result.message, color = Color(0xFFAF3440))
+            PatientResult.Unlinked -> Text("No patient record is linked to this account yet.", color = TextDark)
+            else -> Text("Checking your patient record...", color = Muted)
+        }
+        Spacer(Modifier.height(20.dp))
+        Text("Link a patient record", color = Navy, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        Text("Enter the patient ID and one-time code supplied by the clinic.", color = Muted)
+        Spacer(Modifier.height(14.dp))
+        FloatingField("Patient ID", patientId, { patientId = it }, "Patient ID", "person", KeyboardType.Text)
+        Spacer(Modifier.height(12.dp))
+        FloatingField("Linking code", linkCode, { linkCode = it }, "One-time code", "lock", KeyboardType.Text)
+        Spacer(Modifier.height(18.dp))
+        Button(onClick = { onLink(patientId.trim(), linkCode.trim()) },
+            enabled = !busy && patientId.isNotBlank() && linkCode.isNotBlank(),
+            modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Blue)) {
+            Text(if (busy) "Please wait..." else "Link record")
+        }
+        TextButton(onClick = onRetry, enabled = !busy) { Text("Refresh record") }
+        TextButton(onClick = onSignOut) { Text("Sign out") }
     }
 }
 

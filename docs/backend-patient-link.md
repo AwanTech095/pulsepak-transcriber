@@ -12,8 +12,10 @@ Branch `feature/backend-patient-link`, implementing
 The mobile sign-in direction changed to native Firebase Authentication
 ([AUTH_DIRECTION_2026-12-08.md](AUTH_DIRECTION_2026-12-08.md)). Only the token
 verifier was replaced; storage, codes, endpoints and their tests were kept.
-No Firebase project exists yet, so live verification with a real Firebase ID token
-has **not** been done; that happens during joint integration.
+The development Firebase project is `pulsepak-development`. The Android app
+has native email/password sign-in and now sends its Firebase ID token to these
+patient endpoints. The backend uses the same project ID from ignored local
+configuration. A full phone-to-backend linking run is the integration check.
 
 ## 1. Firebase ID-token verification
 
@@ -174,7 +176,7 @@ self-signed certificates through `httpx.MockTransport`; no network, Firebase or 
 - Seed: `python seed_patient_demo.py` in `backend/`; run: `python run_main_app.py`.
 - Tests: `tests/test_patient_auth.py`, `test_patient_store.py`, `test_patient_api.py`
   (synthetic signed Firebase-style tokens, mock certificate endpoint) plus existing backend suites.
-- Needed at integration: the Firebase project ID, and Android sending
-  `getIdToken()` as the Bearer token.
-- Not done: live Firebase token test, Android client, clinician publication of real
-  clinical data, tokens on doctor routes, HAPI FHIR/PostgreSQL.
+- Integrated locally: the Firebase project ID and Android `getIdToken()` Bearer
+  request for record read and one-time linking.
+- Not done: clinician publication of real clinical data, tokens on doctor
+  routes, HAPI FHIR/PostgreSQL.

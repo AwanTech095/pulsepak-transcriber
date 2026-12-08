@@ -39,6 +39,7 @@ private val Border = Color(0xFFDCE5EF)
 
 @Composable
 fun VisitDetails(patient: PatientRecord, onBack: () -> Unit) {
+    val visit = patient.latestVisit ?: return
     Column(Modifier.fillMaxSize().background(Background)) {
         VisitHeader(patient, onBack)
         Column(
@@ -46,7 +47,7 @@ fun VisitDetails(patient: PatientRecord, onBack: () -> Unit) {
                 .padding(horizontal = 22.dp),
         ) {
             Spacer(Modifier.height(16.dp))
-            Box(
+            if (patient.demo) Box(
                 Modifier.fillMaxWidth().background(Color(0xFFE5F2FC),
                     RoundedCornerShape(12.dp)).padding(14.dp),
             ) {
@@ -58,9 +59,9 @@ fun VisitDetails(patient: PatientRecord, onBack: () -> Unit) {
                 Text("Consultation", color = Navy, fontSize = 18.sp,
                     fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(14.dp))
-                DetailRow("Date", patient.latestVisit.date)
+                DetailRow("Date", visit.date)
                 Spacer(Modifier.height(10.dp))
-                DetailRow("Clinician", patient.latestVisit.clinician)
+                DetailRow("Clinician", visit.clinician)
                 Spacer(Modifier.height(10.dp))
                 DetailRow("Patient", patient.name)
             }
@@ -69,7 +70,7 @@ fun VisitDetails(patient: PatientRecord, onBack: () -> Unit) {
                 Text("Visit summary", color = Navy, fontSize = 18.sp,
                     fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(12.dp))
-                Text(patient.latestVisit.summary, color = Color(0xFF25334D), fontSize = 15.sp,
+                Text(visit.summary, color = Color(0xFF25334D), fontSize = 15.sp,
                     lineHeight = 23.sp)
             }
             Spacer(Modifier.height(14.dp))
@@ -77,9 +78,11 @@ fun VisitDetails(patient: PatientRecord, onBack: () -> Unit) {
                 Text("Recorded observations", color = Navy, fontSize = 18.sp,
                     fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(14.dp))
-                DetailRow("Blood pressure", patient.latestVisit.bloodPressure)
-                Spacer(Modifier.height(10.dp))
-                DetailRow("Blood glucose", patient.latestVisit.bloodGlucose)
+                if (visit.observations.isEmpty()) Text("No observations available", color = Muted)
+                visit.observations.forEach { observation ->
+                    DetailRow(observation.name, listOfNotNull(observation.value, observation.unit).joinToString(" "))
+                    Spacer(Modifier.height(10.dp))
+                }
             }
             Spacer(Modifier.height(14.dp))
             DetailCard {
@@ -168,7 +171,7 @@ private fun VisitHeader(patient: PatientRecord, onBack: () -> Unit) {
             Spacer(Modifier.height(7.dp))
             Text("Visit details", color = Color.White, fontSize = 27.sp,
                 fontWeight = FontWeight.Bold)
-            Text(patient.latestVisit.date, color = Color(0xFFBDD8F0), fontSize = 14.sp)
+            Text(patient.latestVisit?.date ?: "", color = Color(0xFFBDD8F0), fontSize = 14.sp)
         }
     }
 }

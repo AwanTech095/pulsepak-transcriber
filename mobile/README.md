@@ -26,7 +26,20 @@ account reached the unlinked state. Tap **Preview fictional patient demo**, then
 demo to view the separate fictional patient's home screen.
 Tap Sample visit record to open visit details. Google and Urdu are not connected
 yet. Back returns to the previous screen.
-No server patient record or FHIR integration is implemented yet.
+The signed-in app now calls the authenticated FastAPI patient endpoints. An
+unlinked account can enter a clinic-provided patient ID and one-time code;
+after linking, the home and visit screens load that account's server record.
+The separate preview still works without a server. The seeded record is
+fictional, and FHIR integration is still pending.
+
+For a USB-connected debug run, start the backend with
+`PULSEPAK_FIREBASE_PROJECT_ID=pulsepak-development`, then run
+`adb reverse tcp:8001 tcp:8001` before launching the app. The debug app uses
+`http://127.0.0.1:8001`; release builds have no server URL and must be
+configured for HTTPS before deployment. Run `backend/seed_patient_demo.py`
+in your own terminal to get a one-time code for patient ID
+`demo-patient-001`. Do not send that code in chat or commit it. The account
+must have a verified email before the Android UI requests a Firebase ID token.
 The previous Keycloak browser sign-in experiment was removed from the Android
 app; `infra/keycloak/` remains historical local development setup, not the
 selected mobile authentication path. Phone/SMS sign-in is a later access method

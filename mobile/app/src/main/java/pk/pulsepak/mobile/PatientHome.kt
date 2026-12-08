@@ -59,15 +59,15 @@ fun PatientHome(patient: PatientRecord, onBack: () -> Unit, onVisit: () -> Unit)
                     Column {
                         Text("Latest visit", color = HomeNavy, fontSize = 17.sp,
                             fontWeight = FontWeight.Bold)
-                        Text(patient.latestVisit.date, color = HomeMuted, fontSize = 14.sp)
+                        Text(patient.latestVisit?.date ?: "No visit available", color = HomeMuted, fontSize = 14.sp)
                     }
                 }
                 Spacer(Modifier.height(16.dp))
-                Box(
+                if (patient.latestVisit != null) Box(
                     Modifier.fillMaxWidth().background(Color(0xFFEAF4FD),
                         RoundedCornerShape(12.dp)).clickable(onClick = onVisit).padding(14.dp)
                 ) {
-                    Text("Sample visit record", color = HomeBlue, fontSize = 15.sp,
+                    Text(if (patient.demo) "Sample visit record" else "View visit record", color = HomeBlue, fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold)
                 }
             }
@@ -81,7 +81,7 @@ fun PatientHome(patient: PatientRecord, onBack: () -> Unit, onVisit: () -> Unit)
                 }
                 Spacer(Modifier.height(13.dp))
                 Text(if (patient.medicines.isEmpty())
-                    "No medicine instructions are available in this demo."
+                    "No medicine instructions are available."
                     else "${patient.medicines.size} medicine instructions available",
                     color = HomeMuted, fontSize = 14.sp, lineHeight = 21.sp)
             }
@@ -98,7 +98,7 @@ fun PatientHome(patient: PatientRecord, onBack: () -> Unit, onVisit: () -> Unit)
                     color = HomeMuted, fontSize = 14.sp)
             }
             Spacer(Modifier.height(22.dp))
-            Text("This is a fictional patient preview.",
+            if (patient.demo) Text("This is a fictional patient record.",
                 color = HomeMuted, fontSize = 12.sp)
             Spacer(Modifier.height(24.dp))
         }
@@ -163,7 +163,7 @@ private fun HomeHeader(patient: PatientRecord, onBack: () -> Unit) {
                     Modifier.border(1.dp, Color(0xFF8DB3D4), RoundedCornerShape(40.dp))
                         .padding(horizontal = 11.dp, vertical = 5.dp),
                 ) {
-                    Text("DEMO", color = Color.White, fontSize = 11.sp,
+                    Text(if (patient.demo) "DEMO" else "PATIENT", color = Color.White, fontSize = 11.sp,
                         fontWeight = FontWeight.Bold)
                 }
             }
