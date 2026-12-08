@@ -100,9 +100,13 @@ class Lifecycle:
                     conn.execute('DELETE FROM speaker_runs WHERE job_id=?', (job_id,))
                 if has_clinical:
                     conn.execute('DELETE FROM clinical_review_events WHERE job_id=?', (job_id,))
+                    if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='clinical_fhir_publications'").fetchone():
+                        conn.execute('DELETE FROM clinical_fhir_publications WHERE job_id=?', (job_id,))
                     conn.execute('DELETE FROM clinical_reviews WHERE job_id=?', (job_id,))
                     conn.execute('DELETE FROM clinical_draft_revisions WHERE job_id=?', (job_id,))
                     conn.execute('DELETE FROM clinical_extraction_runs WHERE job_id=?', (job_id,))
+                if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='consultation_visits'").fetchone():
+                    conn.execute('DELETE FROM consultation_visits WHERE recording_id=?', (job_id,))
                 conn.execute('DELETE FROM jobs WHERE id=?', (job_id,))
                 # UUID/time only: reject stale offline reuploads without retaining text.
                 conn.execute('INSERT OR IGNORE INTO recording_tombstones VALUES (?, ?)',

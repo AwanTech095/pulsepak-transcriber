@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { clinicalGroups, downloadClinicalExport, type ClinicalGroup, type ClinicalItem } from '../clinicalApi'
+import { approveAndPublishSyntheticFhir, approveClinicalFhir, clinicalGroups, downloadClinicalExport, previewClinicalFhir, publishClinicalFhir,
+  type ClinicalGroup, type ClinicalItem, type FhirPreviewItem } from '../clinicalApi'
 import type { ViewProps } from './ClinicalPanel'
 import { Icon } from './Icon'
 
@@ -27,6 +28,7 @@ export function ClinicalDraftView(p: ViewProps) {
   const hadApproval = p.history?.events.some(event => event.event === 'approved' && event.revision === revision)
   const total = content ? clinicalGroups.reduce((count, group) => count + content[group].length, 0) : 0
   const downloadDisabled = p.busy || p.loading || !p.online || downloading || !run?.run_id || p.permissions.active
+  const automatic = !!run?.fhir_automatic
   async function download(kind: 'json' | 'zip') {
     if (downloadDisabled || !run?.run_id) return
     setDownloading(true); setDownloadError('')
@@ -85,8 +87,114 @@ export function ClinicalDraftView(p: ViewProps) {
     {content && <footer className="clinical-actionbar"><div><b>{p.state.dirty ? 'Unsaved clinical changes' : `Saved revision ${revision}`}</b><span>
       {historical ? hadApproval ? 'Approval recorded in history' : 'No approval recorded for this revision' : run?.approved_revision ? `Clinical approval: revision ${run.approved_revision}` : 'Awaiting clinical approval'}</span></div>
       <div className="review-actions"><button className="btn s" disabled={!p.permissions.canSave} onClick={p.onSave}>Save clinical draft</button>
-        <button className="btn p" disabled={!p.permissions.canApprove} onClick={p.onApprove}>Approve clinical revision</button></div></footer>}
+        {!automatic && <button className="btn p" disabled={!p.permissions.canApprove} onClick={p.onApprove}>Approve clinical revision</button>}</div></footer>}
+    {revision != null && content && run?.run_id && automatic && !historical &&
+      !p.state.dirty && !p.readOnly && p.state.baseVersion && p.job.review_version &&
+      <FhirPublication key={`automatic:${run.run_id}:${revision}`} disabled={p.busy || !p.online}
+        publication={run.fhir_publication} automatic
+        publish={() => approveAndPublishSyntheticFhir(p.job.id, run.run_id!, p.state.baseVersion!, p.job.review_version!, revision)} />}
+    {revision != null && content && run?.run_id && !historical &&
+      !p.state.dirty && !p.readOnly && p.state.baseVersion && p.job.review_version &&
+      !run.fhir_automatic && !run.fhir_publication && <FhirPreview key={`preview:${run.run_id}:${p.state.baseVersion}:${p.job.review_version}`} disabled={p.busy || !p.online}
+        content={content} validate={(patient, encounter) => previewClinicalFhir(p.job.id, run.run_id!, p.state.baseVersion!,
+          p.job.review_version!, revision, patient, encounter)}
+        approve={async (patient, encounter) => {
+          await approveClinicalFhir(p.job.id, run.run_id!, p.state.baseVersion!, p.job.review_version!, revision, patient, encounter)
+          p.onReload()
+        }} />}
+    {revision != null && revision === run?.approved_revision && run.run_id && run.fhir_publication && !historical && !automatic &&
+      !p.state.dirty && !p.readOnly && p.state.baseVersion && p.job.review_version &&
+      <FhirPublication key={`${run.run_id}:${p.state.baseVersion}`} disabled={p.busy || !p.online}
+        publication={run.fhir_publication}
+        publish={() => publishClinicalFhir(p.job.id, run.run_id!, p.state.baseVersion!, p.job.review_version!, revision)} />}
   </section>
+}
+
+function FhirPreview({ disabled, content, validate, approve }: {
+  disabled: boolean
+  content: NonNullable<ViewProps['state']['content']>
+  validate: (patient: string, encounter: string) => Promise<{ items: FhirPreviewItem[] }>
+  approve: (patient: string, encounter: string) => Promise<void>
+}) {
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState('')
+  const [items, setItems] = useState<FhirPreviewItem[] | null>(null)
+  const [opened, setOpened] = useState(false)
+  const [target, setTarget] = useState<{ patient: string; encounter: string } | null>(null)
+  const ready = !!items?.some(item => item.resource) && !items?.some(item =>
+    item.severity === 'error' || item.validation?.some(issue => ['error', 'fatal'].includes(issue.severity)))
+  return <details className="clinical-version-drawer" onToggle={event => { if (event.currentTarget.open) setOpened(true) }}>
+    <summary>Review FHIR mapping</summary>
+    {opened && <form className="clinical-history-controls" onChange={() => { setItems(null); setError('') }}
+      onSubmit={async event => {
+        event.preventDefault()
+        if (disabled || pending) return
+        const fields = new FormData(event.currentTarget)
+        setPending(true)
+        setItems(null)
+        setError('')
+        try {
+          const patient = String(fields.get('patient')).trim()
+          const encounter = String(fields.get('encounter')).trim()
+          const result = await validate(patient, encounter)
+          setTarget({ patient, encounter })
+          setItems(result.items)
+        } catch (err) { setError((err as Error).message) }
+        finally { setPending(false) }
+      }}>
+      <label>FHIR patient ID<input name="patient" required maxLength={64} disabled={disabled || pending} /></label>
+      <label>FHIR encounter ID<input name="encounter" required maxLength={64} disabled={disabled || pending} /></label>
+      <button className="btn s" disabled={disabled || pending}>{pending ? 'Validating…' : 'Validate draft'}</button>
+    </form>}
+    {error && <p role="alert">{error}</p>}
+    {items && <div aria-live="polite">
+      <p>{items.filter(item => item.resource).length} mapped resources</p>
+      {items.map(item => <details key={`${item.section}:${item.index}`}>
+        <summary>{titles[item.section]} {item.index + 1} · {item.resource?.resourceType ?? 'No resource'}{
+          item.severity === 'error' || item.validation?.some(issue => ['error', 'fatal'].includes(issue.severity)) ? ' · Validation error' : ''}</summary>
+        {item.issue && <p>{item.issue}</p>}
+        {item.validation?.map((issue, index) => <p key={index}>{label(issue.severity)} · {issue.detail}</p>)}
+        {content[item.section][item.index]?.evidence.map(span => <blockquote key={`${span.start}:${span.end}`}>{span.quote}</blockquote>)}
+        {item.resource && <pre>{JSON.stringify(item.resource, null, 2)}</pre>}
+      </details>)}
+      <button className="btn p" disabled={disabled || pending || !ready || !target} onClick={async () => {
+        if (!target || !ready) return
+        setPending(true)
+        setError('')
+        try { await approve(target.patient, target.encounter) }
+        catch (err) { setError((err as Error).message) }
+        finally { setPending(false) }
+      }}>Approve synthetic FHIR draft</button>
+    </div>}
+  </details>
+}
+
+function FhirPublication({ disabled, publication, publish, automatic = false }: {
+  disabled: boolean
+  publication?: NonNullable<ViewProps['state']['remote']>['fhir_publication']
+  publish: () => Promise<{ resources: string[]; created: boolean }>
+  automatic?: boolean
+}) {
+  const [pending, setPending] = useState(false)
+  const [message, setMessage] = useState('')
+  const [resources, setResources] = useState(publication?.resources ?? [])
+  return <details className="clinical-version-drawer" open={automatic || undefined}><summary>Synthetic FHIR publication</summary>
+    {publication && <p>Patient {publication.patient_id} · Encounter {publication.encounter_id}</p>}
+    {resources.length > 0 && <ul>{resources.map(resource => <li key={resource}>{resource}</li>)}</ul>}
+    <button className="btn s" disabled={disabled || pending} onClick={async () => {
+      if (disabled || pending) return
+      setPending(true)
+      setMessage('')
+      try {
+        const result = await publish()
+        setResources(result.resources)
+        setMessage(result.created ? 'FHIR resources published.' : 'FHIR resources already published.')
+      } catch (error) { setMessage((error as Error).message) }
+      finally { setPending(false) }
+    }}>{pending ? 'Validating and publishing…' : resources.length ? 'Confirm publication' :
+      publication?.status === 'failed' ? 'Retry publication' : automatic ? 'Approve & publish synthetic draft' : 'Publish to HAPI'}</button>
+    {message && <p role="status">{message}</p>}
+  </details>
 }
 
 function itemSummary(group: ClinicalGroup, item: ClinicalItem) {

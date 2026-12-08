@@ -1,3 +1,7 @@
+export type ConsultationVisit = {
+  recording_id: string; patient_id: string; encounter_id: string; registration_id: string; patient_name: string
+}
+
 export type Job = {
   id: string
   filename: string
@@ -24,6 +28,7 @@ export type Job = {
   processing_stage?: string
   attempts?: { number: number; status: string; stage: string; error: string | null }[]
   audio_available?: boolean
+  consultation?: ConsultationVisit
   deletion?: { requested_at: string; attempts: number; error: string | null }
 }
 
@@ -45,6 +50,7 @@ export async function response<T>(request: Promise<Response>): Promise<T> {
 
 export type BackendConfig = {
   test_mode?: boolean;
+  synthetic_consultations?: boolean
   configured: boolean; model: string; translation_model?: string; max_bytes: number;
   max_seconds: number; storage_warnings?: string[]
 }
@@ -64,6 +70,10 @@ export const assignSpeakerRoles = (id: string, run_id: string, base_version: num
     method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ run_id, base_version, roles }),
   }))
 export const getConfig = () => response<BackendConfig>(fetch('/api/config'))
+export const prepareConsultation = (id: string, patient: { name: string } | { registration_id: string }) =>
+  response<ConsultationVisit>(fetch(`/api/consultations/${id}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patient),
+  }))
 export const getJobs = () => response<Job[]>(fetch('/api/jobs'))
 export const getJob = (id: string) => response<Job>(fetch(`/api/jobs/${id}`))
 export const getRevisions = (id: string) => response<{ revisions: { revision: number }[] }>(fetch(`/api/jobs/${id}/revisions`))

@@ -20,6 +20,8 @@ export type ClinicalRun = {
   input_revision?: number; draft_revision?: number | null; review_version?: number | null
   approved_revision?: number | null; approved_at?: string | null
   clinical_approval_status?: string; draft: ClinicalDraft | null
+  fhir_publication?: { patient_id: string; encounter_id: string; status: 'ready' | 'failed' | 'succeeded'; resources: string[] }
+  fhir_automatic?: boolean
   input_snapshot?: { revision: number; original_text: string; english_text: string }
 }
 export type ClinicalHistory = { revisions: { revision: number; created_at: string; origin: string; draft: ClinicalDraft }[];
@@ -36,6 +38,35 @@ export const saveClinical = (id: string, run: string, base_version: number, tran
   response<ClinicalRun>(fetch(`${runUrl(id, run)}/review`, { ...post({ base_version, transcript_base_version, content }), method: 'PUT' }))
 export const approveClinical = (id: string, run: string, base_version: number, transcript_base_version: number, revision: number) =>
   response<ClinicalRun>(fetch(`${runUrl(id, run)}/approve`, post({ base_version, transcript_base_version, revision })))
+
+export const approveClinicalFhir = (id: string, run: string, base_version: number,
+  transcript_base_version: number, revision: number, patient_id: string, encounter_id: string) =>
+  response<ClinicalRun>(fetch(`${runUrl(id, run)}/fhir/approve`,
+    post({ base_version, transcript_base_version, revision, patient_id, encounter_id })))
+
+export const publishClinicalFhir = (id: string, run: string, base_version: number,
+  transcript_base_version: number, revision: number) =>
+  response<{ resources: string[]; created: boolean }>(fetch(`${runUrl(id, run)}/fhir/publish`,
+    post({ base_version, transcript_base_version, revision })))
+
+export const approveAndPublishSyntheticFhir = (id: string, run: string, base_version: number,
+  transcript_base_version: number, revision: number) =>
+  response<{ resources: string[]; created: boolean }>(fetch(`${runUrl(id, run)}/fhir/automatic`,
+    post({ base_version, transcript_base_version, revision })))
+
+export type FhirPreviewItem = {
+  section: ClinicalGroup
+  index: number
+  resource: { resourceType: string } | null
+  issue: string | null
+  severity: 'warning' | 'error' | null
+  validation?: { severity: string; detail: string }[]
+}
+
+export const previewClinicalFhir = (id: string, run: string, base_version: number,
+  transcript_base_version: number, revision: number, patient_id: string, encounter_id: string) =>
+  response<{ items: FhirPreviewItem[] }>(fetch(`${runUrl(id, run)}/fhir/preview`,
+    post({ base_version, transcript_base_version, revision, patient_id, encounter_id })))
 
 export async function downloadClinicalExport(id: string, run: string, kind: 'json' | 'zip') {
   const res = await fetch(`${runUrl(id, run)}/${kind === 'json' ? 'export.json' : 'experiment.zip'}`)

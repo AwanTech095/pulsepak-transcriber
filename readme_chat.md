@@ -3490,3 +3490,205 @@ GitHub fetch succeeded using normal Windows credential access. Main and origin/m
 were aligned before commit. Intended commit message is Fix clinical extraction
 evidence with validated source line IDs. Perform a normal push to main and verify
 the remote SHA before reporting completion.
+
+## 7 December 2026 - Local build and startup
+
+User requested compiling and running this checkout. Installed frontend
+dependencies and created a Python virtual environment under backend/.venv.
+The TypeScript/Vite production build, all 52 frontend tests and Python
+byte-compilation passed. Started the built preview at http://127.0.0.1:5173/
+and the FastAPI backend at http://127.0.0.1:8001. The preview page and its
+proxied configuration and job-list endpoints returned HTTP 200. The API
+reported that the OpenAI key is unconfigured, so live transcription was
+not exercised. No application source changes or provider requests.
+
+## 7 December 2026 - Local API key setup
+
+User reported pasting the key. The backend loader found no saved key in
+the environment or example. Created backend/.env with an empty
+OPENAI_API_KEY entry for local setup. The running backend still awaits
+a saved key and restart. No credential value was displayed.
+
+## 7 December 2026 - API key loaded
+
+User confirmed saving the local key. Restarted the FastAPI backend and
+verified that both the direct and frontend-proxied configuration endpoints
+report configured. No credential value was displayed and no live provider
+request was made.
+
+## 7 December 2026 - Live transcription smoke test
+
+User authorized a live test. Submitted a 5.4-second synthetic English WAV
+through the frontend proxy using the running app. The job completed
+successfully and reached Needs Review with both original and English text.
+Test recording is listed as PulsePak-live-smoke.wav (job 92eda0ca-99ff-44f1-9bf5-754c60f6dafd).
+No patient audio was used.
+
+## 7 December 2026 - FHIR implementation status
+
+User asked whether FHIR work is complete. Checked the report alignment,
+development backlog, backend and frontend. This checkout implements local
+clinical draft extraction, versioned review, separate approval and JSON
+export. Patient and encounter linkage, FHIR R4 mapping and validation,
+and HAPI publication with retry reconciliation remain deferred. This was
+a repository review with no application changes or live FHIR tests.
+
+## 7 December 2026 - FHIR integration explanation
+
+User asked what HAPI is and what makes the connection technically difficult.
+Explained the roles of the FHIR standard, HAPI server and FastAPI publisher,
+including identity links, clinical mapping, profile validation, exact-version
+publication, retry reconciliation and access controls. No implementation
+was requested or performed.
+
+## 7 December 2026 - Initial FHIR publication integration
+
+User requested integrating FHIR. Added a Clinical page action and FastAPI
+route for an approved clinician-stated blood-pressure Observation with
+FHIR R4 validation, patient/encounter checks and conditional creation by
+stable revision identifier. Documented local HAPI setup and scope in
+docs/local-fhir-publication.md. Production frontend build and 52 frontend
+tests passed. All 42 selected backend tests passed, including the
+synthetic FHIR transport test for approval, identity mismatch and retry.
+Restarted FastAPI and checked the registered route and frontend proxy.
+No local HAPI instance was listening and Java/Docker were unavailable,
+so live HAPI publication and broader clinical resource mapping remain
+pending. No real record was published.
+
+## 7 December 2026 - FHIR requirements status
+
+User asked what was implemented and what remains. Mapped the initial
+blood-pressure publishing workflow to the clinical publication requirements.
+Identified open live HAPI verification, patient/encounter workflow, broader
+mapping and profile validation, publication lifecycle and provenance, and
+authenticated access. No application changes in this turn.
+
+## 7 December 2026 - Live HAPI publication verification
+
+User asked to carry out the live HAPI milestone. Ran the official HAPI
+9.0.0 package under portable OpenJDK 21 on localhost, using FHIR R4 4.0.1.
+An isolated PulsePak store and synthetic approved draft published
+Observation/1004 for Patient/1002 and Encounter/1003. The retry returned
+the same ID and a FHIR search counted one match. Read-back confirmed
+120/80 mmHg and both links. The first attempt timed out during HAPI
+validator initialization, so increased only the validation request timeout.
+All 42 selected backend tests passed. Restarted the normal backend with
+the local HAPI URL, and verified that the frontend, API and HAPI responded.
+No actual patient data or live OpenAI request was used.
+
+## 7 December 2026 - Manual FHIR walkthrough
+
+User asked how to run and test the integration. Confirmed the running
+PulsePak page, configured OpenAI backend and HAPI R4 service; verified
+synthetic Encounter/1003 references Patient/1002. Generated a synthetic
+blood-pressure WAV for the manual walkthrough and supplied startup,
+publication, read-back and repeat-publication instructions. No new
+provider request or publication was made in this turn.
+
+## 8 December 2026 - Integration inventory
+
+User asked what integrations had been done. Distinguished existing PulsePak
+features from the session work connecting the local app to OpenAI and adding
+and verifying the blood-pressure publishing path to local HAPI FHIR.
+No application changes or provider requests in this turn.
+
+## 8 December 2026 - Corrected FHIR scope and report mapping
+
+User clarified that the full FHIR standard and workflow from the report are
+required. Reviewed the local F26-127 PDF, UC-06 and Table 5.1. Implemented an
+exact-saved-revision pre-approval FHIR mapping and validation preview, with
+source evidence and item-level issues, for Condition, Observation,
+MedicationRequest and CarePlan. A synthetic draft validated all four resource
+types and seven mapped resources through live HAPI R4. Restarted HAPI using
+a file-backed development database and reloaded the PulsePak backend.
+Production build, 52 frontend tests and 44 selected backend tests passed.
+Provenance, enforced validation at approval, multi-resource publishing and
+reconciliation, upstream patient/encounter linkage, and role-scoped patient
+access remain open. User will confirm later whether separate Android,
+Keycloak or registration code exists. No real clinical resource was published.
+
+## 8 December 2026 - Android branch discovery
+
+User clarified Android lives on a separate branch. Found feature/mobile-app
+in AwanTech095/pulsepak-transcriber and inspected a read-only isolated clone.
+The Kotlin app has patient home and visit detail screens with local sample
+records. No FastAPI/FHIR networking or Keycloak contract was found in the
+Android source inspected. No branch switch, source change, merge or push.
+
+## 8 December 2026 - Multi-resource FHIR publication
+
+User delegated the implementation choices. Chose base FHIR R4 and the
+consultation-to-Android flow before reminders, questionnaires and mobile
+sync. Implemented the synthetic multi-resource stage with validation at
+exact-version approval, patient/encounter binding at approval, a single
+HAPI transaction and Practitioner-linked Provenance. SQLite stores failure
+or success and a retry reconciles deterministic resource IDs with HAPI.
+Live HAPI accepted seven resources and one Provenance; a repeated
+publication and a simulated lost receipt both returned the same IDs.
+Production frontend build and 52 frontend tests passed. Selected backend
+suite passed, and the new three-test FHIR suite passed. Restarted the
+normal backend with the tagged synthetic Practitioner/1003. No real
+patient data was used. Authenticated identity, pre-capture linkage and
+the signed-in Android read flow remain to be implemented.
+
+## 8 December 2026 - Run multi-resource FHIR workflow
+
+User asked to run the app. Confirmed the running frontend, FastAPI
+publication route and HAPI R4 endpoint. Re-ran the isolated synthetic
+publication smoke test. HAPI saved seven resources plus Provenance
+for Patient/1013 and Encounter/1015, and both retry and lost-receipt
+reconciliation returned the same resource IDs. No live OpenAI call.
+
+## 8 December 2026 - FHIR test script and workflow
+
+User requested a script and workflow for testing. Provided a fictional
+consultation script covering the four clinical resource types, the manual
+record-to-HAPI steps and the command for the isolated smoke test. Verified
+the existing synthetic patient/encounter linkage and practitioner ID.
+
+## 8 December 2026 - Synthetic FHIR audio fixture
+
+Generated outputs/live-smoke/synthetic-fhir-consultation.wav with Windows
+speech synthesis for the manual upload walkthrough. The recording uses
+fictional content and was not uploaded or sent to a provider.
+
+## 8 December 2026 - Automatic synthetic FHIR publication
+
+User requested removing the manual FHIR steps. Added an opt-in synthetic
+mode that uses the configured tagged patient and practitioner, creates
+or reuses one encounter per recording, and validates, approves and
+publishes the saved draft from one explicit review action. Rebuilt and
+verified the new frontend bundle, restarted FastAPI with synthetic mode
+enabled, and confirmed the existing completed draft sees the new mode.
+Live HAPI tests verified encounter creation, publication and retries
+including loss of the local receipt. 52 frontend tests and 17 selected
+backend tests passed. No real clinical record was published.
+
+## 8 December 2026 - Patient selection before capture
+
+User requested new or returning patient selection before recording.
+Implemented opt-in synthetic registration and exact registration ID lookup.
+PulsePak generates the patient and encounter IDs for new visits, saves a
+server-side reservation for the recording UUID, and carries the visit
+through upload and automatic publication without another ID prompt.
+Live HAPI testing verified registration replay, returning-patient reuse,
+distinct visits, and linked audio upload. 52 frontend and 49 selected
+backend tests passed. Restarted and verified the updated local app, with
+synthetic mode enabled. Authentication and real patient registration
+remain outside this development workflow.
+
+## 8 December 2026 - Build and run check
+
+User asked to run and build the app. Production frontend build and
+backend byte-compilation succeeded. Verified the served frontend bundle
+contains the returning-patient control, the proxied backend reports
+synthetic consultations enabled, and HAPI reports FHIR R4 4.0.1.
+
+## 8 December 2026 - FHIR workflow branch
+
+User requested publishing the work to a new branch. Prepared
+feature/fhir-consultation-workflow from GitHub main and compared the
+extracted workspace against that baseline. Publication scope includes
+the FHIR mapping, validation, synthetic publication and consultation
+workflow, their tests, setup guide and this discussion log. Runtime
+files, credentials, recordings, databases and generated outputs are local.

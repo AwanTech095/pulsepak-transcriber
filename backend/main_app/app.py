@@ -35,6 +35,9 @@ from .diarization import SpeakerRuns, MODEL as DIARIZATION_MODEL
 from .clinical_runs import ClinicalRuns
 from .clinical_extraction import MODEL as EXTRACTION_MODEL
 from .clinical_schema import ClinicalContent
+from .fhir import FHIR_ID
+from .fhir_publication import automatic_patient
+from .consultations import init_consultations, recording_visit, start_consultation
 
 ROOT = Path(__file__).resolve().parents[2]
 MAX_BYTES = 25_000_000
@@ -93,6 +96,17 @@ class ClinicalApprovalRequest(BaseModel):
     revision: int = Field(ge=1, strict=True)
 
 
+class FhirPublicationRequest(ClinicalApprovalRequest):
+    patient_id: str = Field(pattern=f'^{FHIR_ID}$')
+    encounter_id: str = Field(pattern=f'^{FHIR_ID}$')
+
+
+class ConsultationRequest(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    name: str | None = Field(default=None, max_length=120)
+    registration_id: str | None = Field(default=None, max_length=67)
+
+
 async def read_bounded(request: Request):
     body = bytearray()
     try:
@@ -109,6 +123,7 @@ async def read_bounded(request: Request):
 
 def create_app(data_dir: Path | None = None, provider=None):
     store = Store(data_dir or ROOT / "data" / "main_app", recover=False)
+    init_consultations(store)
     reviews = Reviews(store)
     lifecycle = Lifecycle(store, recover=False)
     provider = provider or OpenAITranscriber(load_openai_key())
@@ -222,6 +237,7 @@ def create_app(data_dir: Path | None = None, provider=None):
                 "review_schema_version": 1,
                 "retention_policy": 'manual_until_deleted', "automatic_expiry": False,
                 "execution_mode": 'single_local_backend', "automatic_processing_retry": False,
+                "synthetic_consultations": automatic_patient() is not None,
                 "storage_warnings": warnings,
                 "configured": bool(provider.api_key), "max_bytes": MAX_BYTES,
                 "max_seconds": MAX_SECONDS, "development_only": True}
@@ -297,6 +313,41 @@ def create_app(data_dir: Path | None = None, provider=None):
         return clinical.approve_review(str(job_id), str(run_id), request.base_version,
                                        request.transcript_base_version, request.revision)
 
+    @app.post('/api/jobs/{job_id}/clinical-extraction/runs/{run_id}/fhir/preview')
+    def preview_fhir(job_id: UUID, run_id: UUID, request: FhirPublicationRequest):
+        return clinical.preview_fhir(str(job_id), str(run_id), request.base_version,
+                                     request.transcript_base_version, request.revision,
+                                     request.patient_id, request.encounter_id)
+
+    @app.post('/api/jobs/{job_id}/clinical-extraction/runs/{run_id}/fhir/approve')
+    def approve_fhir_draft(job_id: UUID, run_id: UUID, request: FhirPublicationRequest):
+        return clinical.approve_fhir_draft(str(job_id), str(run_id), request.base_version,
+                                           request.transcript_base_version, request.revision,
+                                           request.patient_id, request.encounter_id)
+
+    @app.post('/api/jobs/{job_id}/clinical-extraction/runs/{run_id}/fhir/publish')
+    def publish_fhir_draft(job_id: UUID, run_id: UUID, request: ClinicalApprovalRequest):
+        return clinical.publish_fhir_draft(str(job_id), str(run_id), request.base_version,
+                                           request.transcript_base_version, request.revision)
+
+    @app.post('/api/jobs/{job_id}/clinical-extraction/runs/{run_id}/fhir/automatic')
+    def approve_and_publish_synthetic(job_id: UUID, run_id: UUID, request: ClinicalApprovalRequest):
+        return clinical.approve_and_publish_synthetic(str(job_id), str(run_id), request.base_version,
+                                                     request.transcript_base_version, request.revision)
+
+    @app.post('/api/jobs/{job_id}/clinical-extraction/runs/{run_id}/fhir')
+    def publish_fhir(job_id: UUID, run_id: UUID, request: FhirPublicationRequest):
+        return clinical.publish_fhir(str(job_id), str(run_id), request.base_version,
+                                     request.transcript_base_version, request.revision,
+                                     request.patient_id, request.encounter_id)
+
+    @app.post('/api/consultations/{recording_id}')
+    def prepare_consultation(recording_id: UUID, request: ConsultationRequest):
+        with lock:
+            if lifecycle.deleted(str(recording_id)):
+                raise HTTPException(410, 'Start a new consultation.')
+            return start_consultation(store, str(recording_id), request.name, request.registration_id)
+
     def accept_upload(recording_id, name, extension, language, content, digest):
         temporary = None
         try:
@@ -325,6 +376,9 @@ def create_app(data_dir: Path | None = None, provider=None):
                     if existing['audio_sha256'] != digest:
                         raise HTTPException(409, 'This recording ID belongs to different audio.')
                     return existing
+                visit = recording_visit(store, str(recording_id))
+                if visit:
+                    job['consultation'] = visit
                 target = path_for(job)
                 if target.exists():
                     # A crash after file publication but before metadata commit

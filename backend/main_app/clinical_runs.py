@@ -37,6 +37,7 @@ def invalidate_clinical_input(conn, job_id, at):
             conn.execute('INSERT INTO clinical_review_events (run_id, job_id, event, revision, created_at) VALUES (?, ?, ?, ?, ?)',
                          (run_id, job_id, 'input_approval_invalidated', state['approved_revision'], at))
         state.update(approved_revision=None, approved_at=None, review_version=state['review_version'] + 1)
+        state.pop('fhir_approval', None)
         conn.execute('UPDATE clinical_reviews SET payload=? WHERE run_id=?', (encoded(state), run_id))
 
 
@@ -57,6 +58,9 @@ class ClinicalRuns:
             conn.execute('''CREATE TABLE IF NOT EXISTS clinical_review_events (
                 id INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT NOT NULL, job_id TEXT NOT NULL,
                 event TEXT NOT NULL, revision INTEGER NOT NULL, created_at TEXT NOT NULL)''')
+            conn.execute('''CREATE TABLE IF NOT EXISTS clinical_fhir_publications (
+                run_id TEXT NOT NULL, job_id TEXT NOT NULL, revision INTEGER NOT NULL,
+                payload TEXT NOT NULL, PRIMARY KEY(run_id, revision))''')
 
     @staticmethod
     def _event(conn, run, event, revision):
@@ -82,6 +86,7 @@ class ClinicalRuns:
         if state['approved_revision'] is not None and not self._current(job, run):
             self._event(conn, run, 'input_approval_invalidated', state['approved_revision'])
             state.update(approved_revision=None, approved_at=None, review_version=state['review_version'] + 1)
+            state.pop('fhir_approval', None)
             self._write_review(conn, run, state)
         return state
 
@@ -125,10 +130,21 @@ class ClinicalRuns:
                       approved_at=state['approved_at'] if state else None,
                       clinical_approval_status='approved' if state and state['approved_revision'] else 'not_reviewed')
         if detail:
+            from .fhir_publication import automatic_patient
+
+            result['fhir_automatic'] = automatic_patient() is not None
             row = conn.execute('''SELECT revision, payload FROM clinical_draft_revisions
                 WHERE run_id=? ORDER BY revision DESC LIMIT 1''', (run['run_id'],)).fetchone()
             result.update(draft_revision=row[0] if row else None,
                           draft=json.loads(row[1]) if row else None)
+            if state and state.get('fhir_approval'):
+                target = state['fhir_approval']
+                receipt = self._fhir_receipt(conn, run['run_id'], state['current_revision'])
+                result['fhir_publication'] = {
+                    'patient_id': target['patient'], 'encounter_id': target['encounter'],
+                    'status': receipt['status'] if receipt else 'ready',
+                    'resources': receipt.get('resources', []) if receipt else [],
+                }
         else:
             for key in ('raw_response', 'raw_response_text', 'input_snapshot'):
                 result.pop(key, None)
@@ -169,6 +185,7 @@ class ClinicalRuns:
                          (run_id, job_id, revision, now(), encoded(draft.model_dump())))
             state.update(current_revision=revision, review_version=state['review_version'] + 1,
                          approved_revision=None, approved_at=None)
+            state.pop('fhir_approval', None)
             self._write_review(conn, run, state)
             self._event(conn, run, 'revision_saved', revision)
             return self._describe(conn, job, run)
@@ -185,6 +202,144 @@ class ClinicalRuns:
                 self._event(conn, run, 'approved', revision)
             return self._describe(conn, job, run)
         return self.reviews._run(job_id, action)
+
+    def preview_fhir(self, job_id, run_id, base_version, transcript_base_version, revision, patient, encounter):
+        from .fhir import preview_draft
+
+        def snapshot(conn, job):
+            _, state = self._check_review(conn, job, run_id, base_version, transcript_base_version)
+            if revision != state['current_revision']:
+                raise HTTPException(409, 'Reload the current saved clinical revision before validation.')
+            row = conn.execute('SELECT payload FROM clinical_draft_revisions WHERE run_id=? AND revision=?',
+                               (run_id, revision)).fetchone()
+            return json.loads(row[0])
+
+        draft = self.reviews._run(job_id, snapshot)
+        result = preview_draft(draft, patient, encounter)
+        self.reviews._run(job_id, snapshot)
+        return result
+
+    def publish_fhir(self, job_id, run_id, base_version, transcript_base_version, revision, patient, encounter):
+        from .fhir import publish_blood_pressure
+
+        def action(conn, job):
+            _, state = self._check_review(conn, job, run_id, base_version, transcript_base_version)
+            if revision != state['current_revision'] or revision != state['approved_revision']:
+                raise HTTPException(409, 'Approve the current saved clinical revision before publishing.')
+            visit = job.get('consultation')
+            if visit and (patient, encounter) != (visit['patient_id'], visit['encounter_id']):
+                raise HTTPException(409, 'This recording is linked to a different patient or visit.')
+            row = conn.execute('SELECT payload FROM clinical_draft_revisions WHERE run_id=? AND revision=?',
+                               (run_id, revision)).fetchone()
+            return publish_blood_pressure(json.loads(row[0]), run_id, revision, patient, encounter)
+
+        return self.reviews._run(job_id, action)
+
+    @staticmethod
+    def _fhir_receipt(conn, run_id, revision):
+        row = conn.execute('SELECT payload FROM clinical_fhir_publications WHERE run_id=? AND revision=?',
+                           (run_id, revision)).fetchone()
+        return json.loads(row[0]) if row else None
+
+    def approve_fhir_draft(self, job_id, run_id, base_version, transcript_base_version, revision, patient, encounter):
+        from .fhir_publication import synthetic_practitioner, validated_resources
+
+        practitioner = synthetic_practitioner()
+
+        def current(conn, job):
+            run, state = self._check_review(conn, job, run_id, base_version, transcript_base_version)
+            if revision != state['current_revision']:
+                raise HTTPException(409, 'Only the current saved revision can be approved for publication.')
+            visit = job.get('consultation')
+            if visit and (patient, encounter) != (visit['patient_id'], visit['encounter_id']):
+                raise HTTPException(409, 'This recording is linked to a different patient or visit.')
+            if state.get('fhir_approval') or self._fhir_receipt(conn, run_id, revision):
+                raise HTTPException(409, 'This revision already has a FHIR approval or publication record.')
+            return run, state
+
+        def snapshot(conn, job):
+            current(conn, job)
+            row = conn.execute('SELECT payload FROM clinical_draft_revisions WHERE run_id=? AND revision=?',
+                               (run_id, revision)).fetchone()
+            return json.loads(row[0])
+
+        draft = self.reviews._run(job_id, snapshot)
+        resources = validated_resources(draft, patient, encounter, practitioner)
+
+        def approve(conn, job):
+            run, state = current(conn, job)
+            approval = {'patient': patient, 'encounter': encounter, 'practitioner': practitioner, 'resources': resources}
+            state.update(approved_revision=revision, approved_at=now(), review_version=base_version + 1,
+                         fhir_approval=approval)
+            self._write_review(conn, run, state)
+            self._event(conn, run, 'fhir_approved', revision)
+            return self._describe(conn, job, run)
+
+        return self.reviews._run(job_id, approve)
+
+    def publish_fhir_draft(self, job_id, run_id, base_version, transcript_base_version, revision):
+        from .fhir_publication import publish_transaction
+
+        def publish(conn, job):
+            run, state = self._check_review(conn, job, run_id, base_version, transcript_base_version)
+            approval = state.get('fhir_approval')
+            if not approval or revision != state['current_revision'] or revision != state['approved_revision']:
+                raise HTTPException(409, 'Validate and approve the current FHIR draft before publication.')
+            receipt = self._fhir_receipt(conn, run_id, revision)
+            if receipt and receipt['status'] == 'succeeded':
+                return {**receipt, 'created': False}
+            try:
+                result = publish_transaction(f'{run_id}.{revision}', approval, state['approved_at'])
+                receipt = {'status': 'succeeded', **result}
+                self._event(conn, run, 'fhir_published', revision)
+                error = None
+            except HTTPException as exc:
+                receipt = {'status': 'failed', 'error': exc.detail}
+                error = exc
+            conn.execute('INSERT OR REPLACE INTO clinical_fhir_publications VALUES (?, ?, ?, ?)',
+                         (run_id, job_id, revision, encoded(receipt)))
+            return error or receipt
+
+        result = self.reviews._run(job_id, publish)
+        if isinstance(result, HTTPException):
+            raise result
+        return result
+
+    def approve_and_publish_synthetic(self, job_id, run_id, base_version, transcript_base_version, revision):
+        from .fhir_publication import automatic_patient, ensure_synthetic_encounter, synthetic_practitioner
+
+        default_patient = automatic_patient()
+        if not default_patient:
+            raise HTTPException(503, 'Automatic synthetic FHIR publication is disabled.')
+        practitioner = synthetic_practitioner()
+
+        def check(conn, job):
+            visit = job.get('consultation')
+            patient = visit['patient_id'] if visit else default_patient
+            run = self._read(conn, job_id, run_id)
+            if not run:
+                raise HTTPException(404, 'Clinical extraction run not found for this recording.')
+            state = self._review(conn, job, run)
+            approval = state.get('fhir_approval') if state else None
+            current_version = state['review_version'] if state else base_version
+            if approval:
+                if (approval['patient'] != patient or approval['practitioner'] != practitioner
+                        or revision != state['approved_revision']
+                        or (visit and approval['encounter'] != visit['encounter_id'])):
+                    raise HTTPException(409, 'The existing FHIR approval is bound to a different target or revision.')
+                if base_version not in {current_version, current_version - 1}:
+                    raise HTTPException(409, 'Reload the current clinical revision before publishing.')
+            self._check_review(conn, job, run_id, current_version if approval else base_version, transcript_base_version)
+            if revision != state['current_revision']:
+                raise HTTPException(409, 'Only the current saved revision can be approved for publication.')
+            return current_version, bool(approval), patient, visit
+
+        version, approved, patient, visit = self.reviews._run(job_id, check)
+        if not approved:
+            encounter = visit['encounter_id'] if visit else ensure_synthetic_encounter(job_id, patient)
+            result = self.approve_fhir_draft(job_id, run_id, version, transcript_base_version, revision, patient, encounter)
+            version = result['review_version']
+        return self.publish_fhir_draft(job_id, run_id, version, transcript_base_version, revision)
 
     def revisions(self, job_id, run_id):
         def action(conn, job):

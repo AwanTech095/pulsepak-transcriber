@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { approveReview, deleteRecording, downloadReview, getConfig, getJob, getJobs,
-  getRevisions, saveReview, startProcessing, uploadRecording, type BackendConfig, type Job } from '../api'
+  getRevisions, prepareConsultation, saveReview, startProcessing, uploadRecording,
+  type BackendConfig, type ConsultationVisit, type Job } from '../api'
 import { getCaptureDraft, listPending, queueCaptureDraft, removeCaptureDraft, removePending,
   saveCaptureDraft, type CaptureDraft, type PendingRecording } from '../offline'
 import { useRecorder } from './useRecorder'
@@ -21,6 +22,7 @@ export function useWorkspace() {
   const [syncingNow, setSyncingNow] = useState(false)
   const [localReady, setLocalReady] = useState(false)
   const [capture, setCapture] = useState<CaptureDraft | null>(null)
+  const [visit, setVisit] = useState<ConsultationVisit | null>(null)
   const [draftSaved, setDraftSaved] = useState(false)
   const [draftSaveError, setDraftSaveError] = useState('')
   const [storageError, setStorageError] = useState('')
@@ -118,7 +120,7 @@ export function useWorkspace() {
   }, [selectedId, jobs])
 
   async function rememberCapture(draft: CaptureDraft) {
-    const identified = { ...draft, recordingId: draft.recordingId ?? crypto.randomUUID() }
+    const identified = { ...draft, recordingId: draft.recordingId ?? visit?.recording_id ?? crypto.randomUUID() }
     setCapture(identified); setSubmitted(null); setDraftSaved(false); setDraftSaveError('')
     try { await saveCaptureDraft(identified); setDraftSaved(true) }
     catch (err) { setDraftSaveError(`Draft could not be saved. Keep this page open. ${(err as Error).message}`) }
@@ -135,8 +137,18 @@ export function useWorkspace() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rec.state, rec.recording])
 
+  async function openConsultation(id: string, patient: { name: string } | { registration_id: string }) {
+    setBusy(true)
+    try {
+      setVisit(await prepareConsultation(id, patient))
+      setConsent(false)
+      setMessage('')
+    } catch (err) { setMessage((err as Error).message) }
+    finally { setBusy(false) }
+  }
+
   async function chooseFile(file: File | undefined) {
-    if (!file || !consent || !localReady) return
+    if (!file || !consent || !localReady || (config?.synthetic_consultations && !visit)) return
     if (!/\.(wav|mp3|mp4|mpeg|mpga|m4a|webm|ogg|flac)$/i.test(file.name)) { setMessage('Choose a supported audio file: WAV, MP3, MP4, M4A, WEBM, OGG or FLAC.'); return }
     if (!file.size || file.size > (config?.max_bytes ?? 25_000_000)) { setMessage('Choose a nonempty recording up to 25 MB.'); return }
     rec.reset()
@@ -152,7 +164,7 @@ export function useWorkspace() {
         language: capture.language, createdAt: new Date().toISOString() }
       await queueCaptureDraft(item)
       setSubmitted({ id: item.id, name: item.name, durationSec: capture.durationSec }); setSelectedId(item.id)
-      setCapture(null); setDraftSaved(false); setDraftSaveError(''); setConsent(false); rec.reset()
+      setCapture(null); setVisit(null); setDraftSaved(false); setDraftSaveError(''); setConsent(false); rec.reset()
       setPending(await listPending())
       setMessage('Recording saved on this device and queued for transcription.')
       if (navigator.onLine) await sync().catch(() => undefined)
@@ -162,7 +174,7 @@ export function useWorkspace() {
 
   async function discardCapture() {
     if (capture && !window.confirm('Discard this unsent recording draft from this device?')) return
-    try { await removeCaptureDraft(); setCapture(null); setDraftSaved(false); setDraftSaveError(''); setConsent(false); rec.reset() }
+    try { await removeCaptureDraft(); setCapture(null); setVisit(null); setDraftSaved(false); setDraftSaveError(''); setConsent(false); rec.reset() }
     catch (err) { setMessage((err as Error).message) }
   }
 
@@ -271,7 +283,8 @@ export function useWorkspace() {
     clinicalDirty: clinicalState.dirty, setClinicalState,
     capture, draftSaved, draftSaveError, storageError, uploadingId, restoreLocalDraft,
     retrySaveCapture: () => capture ? rememberCapture(capture) : Promise.resolve(),
-    submitted, setSubmitted, rec, chooseFile, sendCapture, discardCapture,
+    submitted, setSubmitted, visit, openConsultation, rec, chooseFile, sendCapture, discardCapture,
+    changeConsultationPatient: () => { setVisit(null); setConsent(false) },
     original, setOriginal, english, setEnglish, reviewVersion, revision, dirty, stale, deleting, canReview,
     exportRevision, setExportRevision, exportRevisions, player, refresh, sync, reloadReview, save, download, removeRecording, retry }
 }

@@ -118,7 +118,7 @@ export function CapturePanel({ w, openReview }: { w: Workspace; openReview: () =
   const [over, setOver] = useState(false)
   const active = w.rec.state === 'recording' || w.rec.state === 'paused'
   const locked = active || w.rec.state === 'starting' || w.busy || !w.localReady
-  const canCapture = w.consent && !locked
+  const canCapture = w.consent && !locked && (!w.config?.synthetic_consultations || !!w.visit)
   const sent = w.submitted && w.jobs.find(job => job.id === w.submitted?.id)
   if (w.capture) return <div className="card"><div className="rec"><span className="state idle">{w.capture.source === 'recorded' ? 'Recording finished' : 'File selected'}</span>
     <CapturePreview audio={w.capture.audio} name={w.capture.name} duration={w.capture.durationSec} downloadFallback={!!w.draftSaveError} />
@@ -138,6 +138,7 @@ export function CapturePanel({ w, openReview }: { w: Workspace; openReview: () =
       {sent && <button className="btn p" onClick={openReview} disabled={w.busy}>Open in Reviews<Icon name="arrowRight" size={18} /></button>}</div>
   </div></div>
   return <div className="card"><div className="rec" style={{ paddingTop: 36 }}>
+    {w.config?.synthetic_consultations && <PatientVisit w={w} />}
     <span className={`state ${w.rec.state === 'recording' ? 'rec-on' : w.rec.state === 'paused' ? 'paused' : 'idle'}`}>
       {w.rec.state === 'recording' && <span className="dot" />}{w.rec.state === 'recording' ? 'Recording' : w.rec.state === 'paused' ? 'Paused' : w.rec.state === 'starting' ? 'Opening microphone…' : 'Ready to record'}</span>
     <div className={`timer ${active ? '' : 'dim'}`}>{clock(w.rec.elapsed)}</div>
@@ -159,6 +160,36 @@ export function CapturePanel({ w, openReview }: { w: Workspace; openReview: () =
         accept="audio/*,.mp4,.mpeg,.mpga,.flac" onChange={event => { w.chooseFile(event.target.files?.[0]); event.target.value = '' }} /></label></div>}
     {!w.consent && !active && <p className="mut small consent-hint">Confirm recording consent to enable the microphone or upload.</p>}
   </div></div>
+}
+
+function PatientVisit({ w }: { w: Workspace }) {
+  const [kind, setKind] = useState<'new' | 'returning'>('returning')
+  const [value, setValue] = useState('')
+  const request = useRef<{ key: string; id: string } | null>(null)
+  if (w.visit) return <div className="filebox"><div><b>{w.visit.patient_name}</b>
+    <small>Registration ID {w.visit.registration_id} · Visit ready</small></div>
+    <button className="link" disabled={w.busy || ['starting', 'recording', 'paused'].includes(w.rec.state)}
+      onClick={w.changeConsultationPatient}>Change patient</button></div>
+  return <form className="clinical-history-controls" onSubmit={event => {
+    event.preventDefault()
+    const input = value.trim()
+    if (!input || w.busy || !w.connected) return
+    const key = JSON.stringify([kind, input])
+    if (request.current?.key !== key) request.current = { key, id: crypto.randomUUID() }
+    void w.openConsultation(request.current.id, kind === 'new' ? { name: input } : { registration_id: input })
+  }}>
+    <label>Patient for this visit<select value={kind} disabled={w.busy}
+      onChange={event => { setKind(event.target.value === 'new' ? 'new' : 'returning'); setValue('') }}>
+      <option value="returning">Returning patient</option><option value="new">New patient</option>
+    </select></label>
+    <label>{kind === 'new' ? 'Synthetic patient name' : 'Patient registration ID'}
+      <input value={value} required maxLength={kind === 'new' ? 120 : 67} disabled={w.busy}
+        onChange={event => setValue(event.target.value)} /></label>
+    <button className="btn p" disabled={w.busy || !w.connected || !value.trim()}>
+      {kind === 'new' ? 'Register & start visit' : 'Find patient & start visit'}
+    </button>
+    {!w.connected && <p className="mut small">Connect to PulsePak to prepare a visit.</p>}
+  </form>
 }
 
 function CapturePreview({ audio, name, duration, downloadFallback = false }: { audio: Blob; name: string; duration: number | null; downloadFallback?: boolean }) {

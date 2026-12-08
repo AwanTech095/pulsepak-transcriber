@@ -9,6 +9,7 @@ import pytest
 from main_app.app import create_app
 from test_clinical_backend import body, completion, fixture, provider, setup, wait
 from transcriber.store import Store
+from main_app import fhir
 
 
 def review_body(job, run, content=None):
@@ -26,6 +27,59 @@ def begin(client, job):
     client.post(url + '/clinical-extraction', json=body(job)).raise_for_status()
     run = wait(client, url, 'completed')
     return url, url + f"/clinical-extraction/runs/{run['run_id']}", run
+
+
+def test_fhir_publication_checks_approval_and_reuses_observation(tmp_path, monkeypatch):
+    import json
+
+    job = setup(tmp_path)
+    _, wire = fixture()
+    observations = {}
+    calls = []
+
+    def fhir_server(request):
+        calls.append(request)
+        path = request.url.path
+        if path == '/fhir/metadata':
+            return httpx.Response(200, json={'fhirVersion': '4.0.1', 'rest': [{'resource': [
+                {'type': 'Observation', 'conditionalCreate': True}]}]})
+        if path.startswith('/fhir/Patient/'):
+            return httpx.Response(200, json={'resourceType': 'Patient', 'id': path.rsplit('/', 1)[1]})
+        if path == '/fhir/Encounter/visit':
+            return httpx.Response(200, json={'resourceType': 'Encounter', 'id': 'visit',
+                                             'subject': {'reference': 'Patient/person'}})
+        if path == '/fhir/Observation/$validate':
+            assert json.loads(request.content)['component'][0]['valueQuantity']['value'] == 120
+            return httpx.Response(200, json={'resourceType': 'OperationOutcome', 'issue': []})
+        assert path == '/fhir/Observation'
+        key = request.headers['If-None-Exist']
+        created = key not in observations
+        saved = observations.setdefault(key, {**json.loads(request.content), 'id': 'bp'})
+        return httpx.Response(201 if created else 200, json=saved)
+
+    monkeypatch.setenv('PULSEPAK_FHIR_URL', 'http://127.0.0.1:8080/fhir')
+    monkeypatch.setattr(fhir, 'Client', lambda **kwargs:
+                        httpx.Client(transport=httpx.MockTransport(fhir_server), **kwargs))
+    with TestClient(create_app(tmp_path, provider(lambda _: httpx.Response(200, json=completion(wire))))) as client:
+        _, run_url, run = begin(client, job)
+        content = deepcopy(run['draft']['content'])
+        content['measurements'] = [{
+            'name': 'Blood pressure', 'value': '120/80', 'unit': 'mmHg', 'source': 'clinician_stated',
+            'assertion': 'present', 'context': None, 'missing_details': [],
+            'evidence': content['medical_history'][0]['evidence'],
+        }]
+        saved = client.put(run_url + '/review', json=review_body(job, run, content)).raise_for_status().json()
+        publication_url = run_url + '/fhir'
+        target = {'patient_id': 'person', 'encounter_id': 'visit'}
+        assert client.post(publication_url, json={**approve_body(job, saved), **target}).status_code == 409
+        assert calls == []
+        approved = client.post(run_url + '/approve', json=approve_body(job, saved)).raise_for_status().json()
+        payload = {**approve_body(job, approved), **target}
+        assert client.post(publication_url, json={**payload, 'patient_id': 'other'}).status_code == 422
+        assert not observations
+        assert client.post(publication_url, json=payload).json() == {'observation_id': 'bp', 'created': True}
+        assert client.post(publication_url, json=payload).json() == {'observation_id': 'bp', 'created': False}
+        assert len(observations) == 1
 
 
 def test_saved_edits_approval_and_restart_preserve_raw_and_history(tmp_path):
