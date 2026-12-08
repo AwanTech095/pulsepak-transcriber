@@ -5,8 +5,9 @@ services:
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KC_BOOTSTRAP_ADMIN_USERNAME:?Set KC_BOOTSTRAP_ADMIN_USERNAME in .env}
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_BOOTSTRAP_ADMIN_PASSWORD:?Set KC_BOOTSTRAP_ADMIN_PASSWORD in .env}
+      KC_HOSTNAME: ${KEYCLOAK_BASE_URL:-http://127.0.0.1:8080}
     ports:
-      - "127.0.0.1:8080:8080"
+      - "${KEYCLOAK_BIND_IP:-127.0.0.1}:8080:8080"
     volumes:
       - keycloak_data:/opt/keycloak/data
       - ./pulsepak-dev-realm.json:/opt/keycloak/data/import/pulsepak-dev-realm.json:ro
