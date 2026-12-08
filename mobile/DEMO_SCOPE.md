@@ -1,5 +1,17 @@
 # PulsePak Android: first demonstration scope
 
+## Firebase sign-in and server record milestone, 9 December 2026
+
+Sign in, Set up account and Forgot password now use native Firebase
+Authentication (project `pulsepak-development`). After sign-in the app sends the
+Firebase ID token to the backend patient API; unlinked accounts get a new Link
+your record screen in the same style, linked accounts see the existing home and
+visit screens filled from the server. Existing design kept; only the sign-in
+footer and link screen gained padding above the Android 15 navigation bar.
+User-confirmed on a Xiaomi 23117RA68G (Android 15): account sign-up, linking
+with a seeded one-time code, home and visit details from the backend. Backend
+confirmed one account linked and the code consumed. Fictional data only.
+
 ## Shared demo data milestone, 8 December 2026
 
 User approved Visit details. Moved the fictional report example into a single

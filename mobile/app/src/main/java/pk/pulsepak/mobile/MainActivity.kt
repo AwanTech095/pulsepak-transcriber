@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,13 +29,16 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -58,6 +63,8 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 private val Navy = Color(0xFF202D61)
 private val Blue = Color(0xFF20619F)
@@ -66,7 +73,24 @@ private val TextDark = Color(0xFF11192D)
 private val Muted = Color(0xFF65758D)
 private val Outline = Color(0xFFC5CFDD)
 
+private enum class Screen { SIGN_IN, LOADING, LINK, HOME, VISIT }
+
 class MainActivity : ComponentActivity() {
+    private val auth by lazy { PatientAuth() }
+    private val api = PatientApi()
+
+    private fun toast(message: String) =
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+
+    /** Reads this account's record; refreshes the ID token once if the server says it expired. */
+    private suspend fun fetchRecord(): RecordResult {
+        val token = auth.idToken() ?: return RecordResult.Failed("Sign in to continue.", true)
+        val first = api.patientRecord(token)
+        if (first !is RecordResult.Failed || !first.signInAgain) return first
+        val fresh = auth.idToken(refresh = true) ?: return first
+        return api.patientRecord(fresh)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.statusBarColor = android.graphics.Color.rgb(37, 52, 105)
@@ -75,32 +99,115 @@ class MainActivity : ComponentActivity() {
         window.decorView.systemUiVisibility = android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
         setContent {
             MaterialTheme {
-                var home by rememberSaveable { mutableStateOf(false) }
-                var visitDetails by rememberSaveable { mutableStateOf(false) }
+                val scope = rememberCoroutineScope()
+                var screen by rememberSaveable { mutableStateOf(Screen.SIGN_IN) }
+                var record by remember { mutableStateOf<PatientRecord?>(null) }
+                var busy by remember { mutableStateOf(false) }
                 var demoPrompt by remember { mutableStateOf(false) }
-                BackHandler(enabled = home) {
-                    if (visitDetails) visitDetails = false else home = false
+
+                fun signOut() {
+                    auth.signOut()
+                    record = null
+                    screen = Screen.SIGN_IN
                 }
-                if (home) {
-                    if (visitDetails) {
-                        VisitDetails(patient = DemoPatientData.patient,
-                            onBack = { visitDetails = false })
-                    } else {
-                        PatientHome(patient = DemoPatientData.patient,
-                            onBack = { home = false },
-                            onVisit = { visitDetails = true })
+
+                fun show(result: RecordResult) {
+                    when (result) {
+                        is RecordResult.Linked -> { record = result.patient; screen = Screen.HOME }
+                        RecordResult.Unlinked -> { record = null; screen = Screen.LINK }
+                        is RecordResult.Failed -> {
+                            toast(result.message)
+                            if (result.signInAgain) signOut()
+                            else if (screen == Screen.LOADING) screen = Screen.SIGN_IN
+                        }
                     }
-                } else {
-                    SignInScreen(
-                        onSignIn = {
-                            Toast.makeText(this, "Native account sign-in is being connected",
-                                Toast.LENGTH_SHORT).show()
+                }
+
+                fun loadRecord() {
+                    screen = Screen.LOADING
+                    scope.launch { show(fetchRecord()) }
+                }
+
+                // A returning user stays signed in with Firebase; reload their record.
+                LaunchedEffect(Unit) {
+                    if (auth.isSignedIn && (record == null || screen == Screen.SIGN_IN)) loadRecord()
+                    else if (record == null && screen != Screen.SIGN_IN) screen = Screen.SIGN_IN
+                }
+
+                fun runAuth(action: suspend () -> Unit) {
+                    if (busy) return
+                    busy = true
+                    scope.launch {
+                        try {
+                            action()
+                            loadRecord()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            toast(authMessage(e))
+                        } finally {
+                            busy = false
+                        }
+                    }
+                }
+
+                BackHandler(enabled = screen == Screen.HOME || screen == Screen.VISIT) {
+                    if (screen == Screen.VISIT) screen = Screen.HOME else signOut()
+                }
+                val patient = record
+                when {
+                    screen == Screen.VISIT && patient != null ->
+                        VisitDetails(patient = patient, onBack = { screen = Screen.HOME })
+                    screen == Screen.HOME && patient != null ->
+                        PatientHome(patient = patient, onBack = { signOut() },
+                            onVisit = { screen = Screen.VISIT })
+                    screen == Screen.LINK -> LinkScreen(
+                        busy = busy,
+                        onLink = { patientId, code ->
+                            if (patientId.isBlank() || code.isBlank()) {
+                                toast("Enter the patient ID and link code from your clinic.")
+                            } else if (!busy) {
+                                busy = true
+                                scope.launch {
+                                    try {
+                                        val token = auth.idToken()
+                                        if (token == null) show(RecordResult.Failed("Sign in to continue.", true))
+                                        else show(api.link(token, patientId, code))
+                                    } finally {
+                                        busy = false
+                                    }
+                                }
+                            }
+                        },
+                        onSignOut = { signOut() },
+                    )
+                    screen == Screen.LOADING -> LoadingScreen()
+                    else -> SignInScreen(
+                        busy = busy,
+                        onSignIn = { email, password ->
+                            if (email.isBlank() || password.isEmpty()) toast("Enter your email and password.")
+                            else runAuth { auth.signIn(email, password) }
+                        },
+                        onSetUp = { email, password ->
+                            if (email.isBlank() || password.isEmpty())
+                                toast("Enter an email and a password, then tap Set up account.")
+                            else runAuth { auth.createAccount(email, password) }
+                        },
+                        onForgot = { email ->
+                            if (email.isBlank()) toast("Enter your email first.")
+                            else scope.launch {
+                                try {
+                                    auth.sendPasswordReset(email)
+                                    toast("If an account exists for this email, a reset link has been sent.")
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (_: Exception) {
+                                    toast("If an account exists for this email, a reset link has been sent.")
+                                }
+                            }
                         },
                         onPreview = { demoPrompt = true },
-                        onUnavailable = {
-                            Toast.makeText(this, "Account feature is not connected yet",
-                                Toast.LENGTH_SHORT).show()
-                        },
+                        onUnavailable = { toast("Account feature is not connected yet") },
                     )
                 }
                 if (demoPrompt) {
@@ -111,7 +218,8 @@ class MainActivity : ComponentActivity() {
                         confirmButton = {
                             TextButton(onClick = {
                                 demoPrompt = false
-                                home = true
+                                record = DemoPatientData.patient
+                                screen = Screen.HOME
                             }) { Text("Open demo") }
                         },
                         dismissButton = {
@@ -125,8 +233,14 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun SignInScreen(onSignIn: () -> Unit, onPreview: () -> Unit,
-    onUnavailable: () -> Unit) {
+private fun SignInScreen(
+    busy: Boolean,
+    onSignIn: (String, String) -> Unit,
+    onSetUp: (String, String) -> Unit,
+    onForgot: (String) -> Unit,
+    onPreview: () -> Unit,
+    onUnavailable: () -> Unit,
+) {
     var email by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
@@ -149,16 +263,18 @@ private fun SignInScreen(onSignIn: () -> Unit, onPreview: () -> Unit,
                             color = Muted, fontSize = 13.sp)
                     })
                 Box(Modifier.fillMaxWidth()) {
-                    TextButton(onClick = onUnavailable, modifier = Modifier.align(Alignment.CenterEnd)) {
+                    TextButton(onClick = { onForgot(email) }, enabled = !busy,
+                        modifier = Modifier.align(Alignment.CenterEnd)) {
                         Text("Forgot password?", color = Blue, fontWeight = FontWeight.SemiBold)
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-                Button(onClick = onSignIn,
+                Button(onClick = { onSignIn(email, password) }, enabled = !busy,
                     modifier = Modifier.fillMaxWidth().height(58.dp),
                     shape = RoundedCornerShape(50),
                     colors = ButtonDefaults.buttonColors(containerColor = Blue)) {
-                    Text("Sign in", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Text(if (busy) "Please wait..." else "Sign in", fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold)
                 }
                 TextButton(onClick = onPreview, modifier = Modifier.fillMaxWidth()) {
                     Text("Preview fictional patient demo", color = Blue)
@@ -182,9 +298,10 @@ private fun SignInScreen(onSignIn: () -> Unit, onPreview: () -> Unit,
                 }
             }
         }
-        Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp)) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 22.dp)) {
             Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFFE0E7EE)))
-            Box(Modifier.fillMaxWidth().height(58.dp).clickable(onClick = onUnavailable),
+            Box(Modifier.fillMaxWidth().height(58.dp)
+                    .clickable(enabled = !busy) { onSetUp(email, password) },
                 contentAlignment = Alignment.Center) {
                 Text(buildAnnotatedString {
                     withStyle(SpanStyle(color = Color(0xFF49576D))) { append("First time? ") }
@@ -192,6 +309,56 @@ private fun SignInScreen(onSignIn: () -> Unit, onPreview: () -> Unit,
                         append("Set up account")
                     }
                 }, fontSize = 16.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun LinkScreen(busy: Boolean, onLink: (String, String) -> Unit, onSignOut: () -> Unit) {
+    var patientId by rememberSaveable { mutableStateOf("") }
+    var code by rememberSaveable { mutableStateOf("") }
+
+    Column(Modifier.fillMaxSize().background(Color.White)
+            .verticalScroll(rememberScrollState()).navigationBarsPadding().imePadding()) {
+        BrandHeader(onUnavailable = {})
+        Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp)) {
+            Spacer(Modifier.height(32.dp))
+            Text("Link your record", color = Navy, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(6.dp))
+            Text("Enter the patient ID and one-time link code given by your clinic.",
+                color = Muted, fontSize = 15.sp, lineHeight = 21.sp)
+            Spacer(Modifier.height(20.dp))
+            FloatingField("Patient ID", patientId, { patientId = it.take(64) }, "", "id",
+                KeyboardType.Text)
+            Spacer(Modifier.height(13.dp))
+            FloatingField("Link code", code, { code = it.take(32).uppercase() }, "",
+                "lock", KeyboardType.Ascii)
+            Spacer(Modifier.height(24.dp))
+            Button(onClick = { onLink(patientId, code) }, enabled = !busy,
+                modifier = Modifier.fillMaxWidth().height(58.dp),
+                shape = RoundedCornerShape(50),
+                colors = ButtonDefaults.buttonColors(containerColor = Blue)) {
+                Text(if (busy) "Please wait..." else "Link record", fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold)
+            }
+            TextButton(onClick = onSignOut, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                Text("Sign out", color = Blue)
+            }
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+}
+
+@Composable
+private fun LoadingScreen() {
+    Column(Modifier.fillMaxSize().background(Color.White)) {
+        BrandHeader(onUnavailable = {})
+        Box(Modifier.fillMaxWidth().padding(top = 48.dp), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                CircularProgressIndicator(color = Blue)
+                Spacer(Modifier.height(14.dp))
+                Text("Loading your record...", color = Muted, fontSize = 15.sp)
             }
         }
     }

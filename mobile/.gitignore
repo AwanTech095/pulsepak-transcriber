@@ -6,3 +6,5 @@ build/
 local.properties
 .idea/
 *.iml
+# Firebase app config: shared privately by the team, not committed.
+app/google-services.json
