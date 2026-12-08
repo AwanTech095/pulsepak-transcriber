@@ -74,7 +74,7 @@ Do not display an actual AI draft as a published or clinician-approved record.
 
 - FR-P01: sign-in and access to own records. For this first demo, show the
   report-inspired sign-in UI with an explicitly labelled demo entry. Real
-  identity, account verification, Keycloak and patient authorization are later
+  identity, native Firebase account verification and patient authorization are later
   integration work; a visual screen alone does not fulfill FR-P01.
 - FR-P02: approved visit summaries, medication/care instructions and follow-up
   date. Show a fictional approved-example summary and medication details when

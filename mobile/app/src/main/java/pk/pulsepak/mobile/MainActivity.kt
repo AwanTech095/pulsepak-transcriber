@@ -92,7 +92,11 @@ class MainActivity : ComponentActivity() {
                     }
                 } else {
                     SignInScreen(
-                        onSignIn = { demoPrompt = true },
+                        onSignIn = {
+                            Toast.makeText(this, "Native account sign-in is being connected",
+                                Toast.LENGTH_SHORT).show()
+                        },
+                        onPreview = { demoPrompt = true },
                         onUnavailable = {
                             Toast.makeText(this, "Account feature is not connected yet",
                                 Toast.LENGTH_SHORT).show()
@@ -103,7 +107,7 @@ class MainActivity : ComponentActivity() {
                     AlertDialog(
                         onDismissRequest = { demoPrompt = false },
                         title = { Text("Open patient demo?") },
-                        text = { Text("This preview uses fictional information. Phone and PIN are not checked.") },
+                        text = { Text("This preview uses fictional information. Email and password are not checked.") },
                         confirmButton = {
                             TextButton(onClick = {
                                 demoPrompt = false
@@ -121,10 +125,11 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun SignInScreen(onSignIn: () -> Unit, onUnavailable: () -> Unit) {
-    var phone by rememberSaveable { mutableStateOf("") }
-    var pin by remember { mutableStateOf("") }
-    var showPin by remember { mutableStateOf(false) }
+private fun SignInScreen(onSignIn: () -> Unit, onPreview: () -> Unit,
+    onUnavailable: () -> Unit) {
+    var email by rememberSaveable { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var showPassword by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().background(Color.White)) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
@@ -133,19 +138,19 @@ private fun SignInScreen(onSignIn: () -> Unit, onUnavailable: () -> Unit) {
                 Spacer(Modifier.height(32.dp))
                 Text("Sign in", color = Navy, fontSize = 28.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(20.dp))
-                FloatingField("Phone number", phone, { phone = it }, "0300-0000000",
-                    "phone", KeyboardType.Phone)
+                FloatingField("Email", email, { email = it }, "name@example.com",
+                    "email", KeyboardType.Email)
                 Spacer(Modifier.height(13.dp))
-                FloatingField("PIN", pin, { pin = it.take(8) }, "", "lock",
-                    KeyboardType.NumberPassword, password = !showPin,
+                FloatingField("Password", password, { password = it }, "", "lock",
+                    KeyboardType.Password, password = !showPassword,
                     trailing = {
-                        Text(if (showPin) "Hide" else "Show",
-                            modifier = Modifier.clickable { showPin = !showPin }.padding(8.dp),
+                        Text(if (showPassword) "Hide" else "Show",
+                            modifier = Modifier.clickable { showPassword = !showPassword }.padding(8.dp),
                             color = Muted, fontSize = 13.sp)
                     })
                 Box(Modifier.fillMaxWidth()) {
                     TextButton(onClick = onUnavailable, modifier = Modifier.align(Alignment.CenterEnd)) {
-                        Text("Forgot PIN?", color = Blue, fontWeight = FontWeight.SemiBold)
+                        Text("Forgot password?", color = Blue, fontWeight = FontWeight.SemiBold)
                     }
                 }
                 Spacer(Modifier.height(8.dp))
@@ -154,6 +159,9 @@ private fun SignInScreen(onSignIn: () -> Unit, onUnavailable: () -> Unit) {
                     shape = RoundedCornerShape(50),
                     colors = ButtonDefaults.buttonColors(containerColor = Blue)) {
                     Text("Sign in", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                }
+                TextButton(onClick = onPreview, modifier = Modifier.fillMaxWidth()) {
+                    Text("Preview fictional patient demo", color = Blue)
                 }
                 Spacer(Modifier.height(22.dp))
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -293,7 +301,16 @@ private fun FieldIcon(kind: String) {
     Canvas(Modifier.size(23.dp)) {
         val s = size.minDimension
         val stroke = 2.dp.toPx()
-        if (kind == "phone") {
+        if (kind == "email") {
+            drawRoundRect(Muted, topLeft = Offset(s * .08f, s * .22f),
+                size = Size(s * .84f, s * .56f),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(s * .06f),
+                style = Stroke(stroke))
+            drawLine(Muted, Offset(s * .09f, s * .26f), Offset(s * .5f, s * .53f),
+                strokeWidth = stroke)
+            drawLine(Muted, Offset(s * .91f, s * .26f), Offset(s * .5f, s * .53f),
+                strokeWidth = stroke)
+        } else if (kind == "phone") {
             drawRoundRect(Muted, topLeft = Offset(s * .25f, s * .08f),
                 size = Size(s * .50f, s * .84f),
                 cornerRadius = androidx.compose.ui.geometry.CornerRadius(s * .06f),

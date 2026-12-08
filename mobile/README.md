@@ -15,8 +15,15 @@ visible. The launch screen should read "PulsePak" and "Connected care. Every vis
 
 The first build may download Gradle and Android dependencies. If the SDK is not
 found, configure the local Android SDK in Android Studio; do not commit local paths.
-The fields are UI only. Tap Sign in, then Open demo to view a fictional patient's
-home screen. Tap Sample visit record to open visit details. Phone and PIN are
-not checked. Google, Urdu, forgot PIN and setup show an unavailable message.
-Back returns to the previous screen. No real account,
-patient records, network connectivity or FHIR integration is implemented yet.
+The sign-in design now uses email and password fields for the planned native
+Firebase Authentication integration. No Firebase project configuration is in
+this workspace yet, so Sign in does not authenticate. Tap **Preview fictional
+patient demo**, then Open demo to view the fictional patient's home screen.
+Tap Sample visit record to open visit details. Google, Urdu, password reset
+and account setup are not connected yet. Back returns to the previous screen.
+No real account, server patient record or FHIR integration is implemented yet.
+The previous Keycloak browser sign-in experiment was removed from the Android
+app; `infra/keycloak/` remains historical local development setup, not the
+selected mobile authentication path. Phone/SMS sign-in is a later access method
+for patients without email. Patients without either need a clinic-assisted
+enrolment and recovery design.
