@@ -1,5 +1,24 @@
 # PulsePak Transcriber
 
+**9 December patient-link backend (branch `feature/backend-patient-link`):** FastAPI
+now has authenticated patient endpoints for the Android demo, per the
+[partner handoff](docs/PARTNER_BACKEND_HANDOFF.md):
+
+- Firebase ID-token verification (`backend/main_app/auth.py`), configured by
+  `PULSEPAK_FIREBASE_PROJECT_ID`; patient routes refuse with 503 when unset.
+  Replaces the earlier Keycloak verifier ([auth direction](docs/AUTH_DIRECTION_2026-12-08.md)).
+- SQLite patients, one-account-per-patient links and one-time linking codes stored
+  only as hashes (`patients.py`); operator seed script `backend/seed_patient_demo.py`.
+- `GET /api/me/patient-record` and `POST /api/me/link` (`patient_routes.py`).
+  Doctor routes are unchanged and still need no token.
+- Tests: `backend/tests/test_patient_auth.py`, `test_patient_store.py`,
+  `test_patient_api.py` (66 pass, mocked signing keys); full backend suite 411 pass.
+  Live check fetched Google's real signing certificates and rejected a forged token.
+  A real Firebase token test is pending a Firebase project.
+
+Setup, endpoint examples, error codes, seed/test commands and handoff notes:
+[backend patient link](docs/backend-patient-link.md).
+
 **10 November clinical layout update:** Clinical draft now has a dedicated sidebar
 page with a recording selector, section navigation, compact rows and expandable
 editors. Evidence stays stored/validated but is hidden from the page. Reviews links
