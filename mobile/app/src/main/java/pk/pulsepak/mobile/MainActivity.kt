@@ -1,0 +1,332 @@
+package pk.pulsepak.mobile
+
+import android.os.Bundle
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+private val Navy = Color(0xFF202D61)
+private val Blue = Color(0xFF20619F)
+private val Sky = Color(0xFF54BEF4)
+private val TextDark = Color(0xFF11192D)
+private val Muted = Color(0xFF65758D)
+private val Outline = Color(0xFFC5CFDD)
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.statusBarColor = android.graphics.Color.rgb(37, 52, 105)
+        window.navigationBarColor = android.graphics.Color.WHITE
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility = android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        setContent {
+            MaterialTheme {
+                var home by rememberSaveable { mutableStateOf(false) }
+                var visitDetails by rememberSaveable { mutableStateOf(false) }
+                var demoPrompt by remember { mutableStateOf(false) }
+                BackHandler(enabled = home) {
+                    if (visitDetails) visitDetails = false else home = false
+                }
+                if (home) {
+                    if (visitDetails) {
+                        VisitDetails(patient = DemoPatientData.patient,
+                            onBack = { visitDetails = false })
+                    } else {
+                        PatientHome(patient = DemoPatientData.patient,
+                            onBack = { home = false },
+                            onVisit = { visitDetails = true })
+                    }
+                } else {
+                    SignInScreen(
+                        onSignIn = { demoPrompt = true },
+                        onUnavailable = {
+                            Toast.makeText(this, "Account feature is not connected yet",
+                                Toast.LENGTH_SHORT).show()
+                        },
+                    )
+                }
+                if (demoPrompt) {
+                    AlertDialog(
+                        onDismissRequest = { demoPrompt = false },
+                        title = { Text("Open patient demo?") },
+                        text = { Text("This preview uses fictional information. Phone and PIN are not checked.") },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                demoPrompt = false
+                                home = true
+                            }) { Text("Open demo") }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { demoPrompt = false }) { Text("Cancel") }
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SignInScreen(onSignIn: () -> Unit, onUnavailable: () -> Unit) {
+    var phone by rememberSaveable { mutableStateOf("") }
+    var pin by remember { mutableStateOf("") }
+    var showPin by remember { mutableStateOf(false) }
+
+    Column(Modifier.fillMaxSize().background(Color.White)) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            BrandHeader(onUnavailable)
+            Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp)) {
+                Spacer(Modifier.height(32.dp))
+                Text("Sign in", color = Navy, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(20.dp))
+                FloatingField("Phone number", phone, { phone = it }, "0300-0000000",
+                    "phone", KeyboardType.Phone)
+                Spacer(Modifier.height(13.dp))
+                FloatingField("PIN", pin, { pin = it.take(8) }, "", "lock",
+                    KeyboardType.NumberPassword, password = !showPin,
+                    trailing = {
+                        Text(if (showPin) "Hide" else "Show",
+                            modifier = Modifier.clickable { showPin = !showPin }.padding(8.dp),
+                            color = Muted, fontSize = 13.sp)
+                    })
+                Box(Modifier.fillMaxWidth()) {
+                    TextButton(onClick = onUnavailable, modifier = Modifier.align(Alignment.CenterEnd)) {
+                        Text("Forgot PIN?", color = Blue, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Button(onClick = onSignIn,
+                    modifier = Modifier.fillMaxWidth().height(58.dp),
+                    shape = RoundedCornerShape(50),
+                    colors = ButtonDefaults.buttonColors(containerColor = Blue)) {
+                    Text("Sign in", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.height(22.dp))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f).height(1.dp).background(Color(0xFFE0E7EE)))
+                    Text("or", modifier = Modifier.padding(horizontal = 14.dp), color = Muted)
+                    Box(Modifier.weight(1f).height(1.dp).background(Color(0xFFE0E7EE)))
+                }
+                Spacer(Modifier.height(18.dp))
+                Row(modifier = Modifier.fillMaxWidth().height(58.dp)
+                        .border(1.dp, Outline, RoundedCornerShape(50))
+                        .clickable(onClick = onUnavailable),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically) {
+                    GoogleMark()
+                    Spacer(Modifier.width(12.dp))
+                    Text("Continue with Google", color = TextDark, fontSize = 18.sp,
+                        fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+        Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp)) {
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFFE0E7EE)))
+            Box(Modifier.fillMaxWidth().height(58.dp).clickable(onClick = onUnavailable),
+                contentAlignment = Alignment.Center) {
+                Text(buildAnnotatedString {
+                    withStyle(SpanStyle(color = Color(0xFF49576D))) { append("First time? ") }
+                    withStyle(SpanStyle(color = Blue, fontWeight = FontWeight.SemiBold)) {
+                        append("Set up account")
+                    }
+                }, fontSize = 16.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun FloatingField(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    icon: String,
+    keyboardType: KeyboardType,
+    password: Boolean = false,
+    trailing: @Composable (() -> Unit)? = null,
+) {
+    var focused by remember { mutableStateOf(false) }
+    val border = if (focused) Blue else Outline
+    Box(Modifier.fillMaxWidth().height(72.dp)) {
+        Row(
+            Modifier.fillMaxWidth().padding(top = 7.dp).height(64.dp)
+                .border(if (focused) 2.dp else 1.dp, border, RoundedCornerShape(5.dp))
+                .padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            FieldIcon(icon)
+            Spacer(Modifier.width(14.dp))
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                modifier = Modifier.weight(1f).onFocusChanged { focused = it.isFocused },
+                singleLine = true,
+                textStyle = androidx.compose.ui.text.TextStyle(
+                    color = TextDark, fontSize = 19.sp),
+                keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+                visualTransformation = if (password) PasswordVisualTransformation()
+                    else VisualTransformation.None,
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(Blue),
+                decorationBox = { inner ->
+                    Box {
+                        if (value.isEmpty() && placeholder.isNotEmpty()) {
+                            Text(placeholder, color = TextDark, fontSize = 19.sp)
+                        }
+                        inner()
+                    }
+                },
+            )
+            trailing?.invoke()
+        }
+        Text(label,
+            modifier = Modifier.padding(start = 12.dp).background(Color.White)
+                .padding(horizontal = 4.dp),
+            color = if (focused) Blue else Muted,
+            fontSize = 14.sp,
+        )
+    }
+}
+
+@Composable
+private fun BrandHeader(onUnavailable: () -> Unit) {
+    Box(Modifier.fillMaxWidth().height(248.dp)) {
+        Canvas(Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+            drawRect(brush = Brush.linearGradient(listOf(Navy, Color(0xFF194C7C)),
+                start = Offset.Zero, end = Offset(w, h)))
+            fun wave(y: Float, color: Color, rise: Float) {
+                val p = Path().apply {
+                    moveTo(0f, y)
+                    cubicTo(w * .23f, y + h * .22f, w * .62f, y - rise, w, y - h * .02f)
+                    lineTo(w, h)
+                    lineTo(0f, h)
+                    close()
+                }
+                drawPath(p, color)
+            }
+            wave(h * .78f, Color(0xFF1E5B99), h * .10f)
+            wave(h * .84f, Color(0xFF219CE2), h * .10f)
+            wave(h * .91f, Color.White, h * .08f)
+        }
+        Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp)) {
+            Spacer(Modifier.height(21.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Image(painterResource(R.drawable.mark_white), contentDescription = null,
+                    modifier = Modifier.size(40.dp))
+                Spacer(Modifier.width(9.dp))
+                Text("PulsePak", color = Color.White, fontSize = 26.sp,
+                    fontWeight = FontWeight.Bold)
+                Spacer(Modifier.weight(1f))
+                Box(Modifier.border(1.dp, Color(0xFF7DA4C7), RoundedCornerShape(50))
+                        .clickable(onClick = onUnavailable)
+                        .padding(horizontal = 14.dp, vertical = 7.dp)) {
+                    Text("اردو", color = Color.White, fontSize = 17.sp)
+                }
+            }
+            Spacer(Modifier.height(42.dp))
+            Text("Connected care.", color = Color.White, fontSize = 29.sp,
+                fontWeight = FontWeight.Bold, lineHeight = 32.sp)
+            Text("Every visit.", color = Sky, fontSize = 29.sp,
+                fontWeight = FontWeight.Bold, lineHeight = 32.sp)
+        }
+    }
+}
+
+@Composable
+private fun FieldIcon(kind: String) {
+    Canvas(Modifier.size(23.dp)) {
+        val s = size.minDimension
+        val stroke = 2.dp.toPx()
+        if (kind == "phone") {
+            drawRoundRect(Muted, topLeft = Offset(s * .25f, s * .08f),
+                size = Size(s * .50f, s * .84f),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(s * .06f),
+                style = Stroke(stroke))
+            drawCircle(Muted, radius = s * .025f, center = Offset(s * .5f, s * .80f))
+        } else {
+            drawArc(Blue, startAngle = 180f, sweepAngle = 180f, useCenter = false,
+                topLeft = Offset(s * .28f, s * .08f), size = Size(s * .44f, s * .54f),
+                style = Stroke(stroke))
+            drawRoundRect(Blue, topLeft = Offset(s * .18f, s * .43f),
+                size = Size(s * .64f, s * .48f),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(s * .06f),
+                style = Stroke(stroke))
+        }
+    }
+}
+
+@Composable
+private fun GoogleMark() {
+    Canvas(Modifier.size(21.dp)) {
+        val line = 4.dp.toPx()
+        val box = Size(size.width - line, size.height - line)
+        val top = Offset(line / 2, line / 2)
+        drawArc(Color(0xFF4285F4), -38f, 95f, false, top, box,
+            style = Stroke(line, cap = StrokeCap.Round))
+        drawArc(Color(0xFF34A853), 57f, 86f, false, top, box,
+            style = Stroke(line, cap = StrokeCap.Round))
+        drawArc(Color(0xFFFBBC05), 143f, 76f, false, top, box,
+            style = Stroke(line, cap = StrokeCap.Round))
+        drawArc(Color(0xFFEA4335), 219f, 105f, false, top, box,
+            style = Stroke(line, cap = StrokeCap.Round))
+        drawLine(Color(0xFF4285F4), Offset(size.width * .53f, size.height * .51f),
+            Offset(size.width * .94f, size.height * .51f), strokeWidth = line,
+            cap = StrokeCap.Round)
+    }
+}
