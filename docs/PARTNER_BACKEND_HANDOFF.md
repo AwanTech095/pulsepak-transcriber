@@ -37,7 +37,13 @@ Create a reusable FastAPI authentication dependency. It must:
 - Read settings from environment variables such as `PULSEPAK_OIDC_ISSUER` and `PULSEPAK_OIDC_AUDIENCE`. Document them in an example file; commit no real tokens, private keys or credentials.
 - Allow injection of a mock JWKS/token verifier in tests, but keep production routes fail-closed when configuration is absent.
 
-The real issuer URL and audience will be finalized together after our Keycloak realm/client setup. Do not hard-code `localhost` or our LAN IP in application logic. Keycloak publishes discovery and signing keys at `/realms/{realm}/.well-known/openid-configuration` and its `jwks_uri`.
+The `pulsepak-dev` realm and public `pulsepak-android` client now exist in
+`infra/keycloak/pulsepak-dev-realm.json`. The issuer is
+`http://<reachable-keycloak-host>:8080/realms/pulsepak-dev`; the final hostname
+and API audience will be agreed during integration. Do not hard-code
+`localhost` or our LAN IP in application logic. Keycloak publishes discovery
+and signing keys at `/realms/{realm}/.well-known/openid-configuration` and its
+`jwks_uri`.
 
 ### 2. Patient linking and storage
 
