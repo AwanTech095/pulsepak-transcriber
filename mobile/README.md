@@ -40,6 +40,31 @@ configured for HTTPS before deployment. Run `backend/seed_patient_demo.py`
 in your own terminal to get a one-time code for patient ID
 `demo-patient-001`. Do not send that code in chat or commit it. The account
 must have a verified email before the Android UI requests a Firebase ID token.
+
+An additional staged-consultation demo can be published from an approved
+transcript and approved clinical draft. On this development machine,
+`recording_3.mp4` was published as Farhan Qureshi with patient ID
+`demo-consultation-5ac7eaa3-5b4b-474e-82b9-6e976c4d961a`.
+Its source is the sibling prototype's local SQLite database; that database is
+ignored and is not included in Git. The publisher reads the approved snapshot,
+checks its evidence and copies only the name, complaint summary and supported
+measurements into this backend's demo patient table. It leaves historical
+medicines and follow-up empty because they are not patient instructions.
+
+To link your verified account to this staged record, run from the repository
+root in your own terminal:
+
+```powershell
+.\backend\.venv\Scripts\python.exe backend\issue_patient_code.py --patient-id demo-consultation-5ac7eaa3-5b4b-474e-82b9-6e976c4d961a
+```
+
+Enter the printed patient ID and single-use code in the Android app. The code
+expires after 72 hours. If the source database needs to be published again,
+run this from the repository root:
+
+```powershell
+.\backend\.venv\Scripts\python.exe backend\publish_demo_patient.py --source-db '..\pulsepak-transcriber\data\main_app\jobs.sqlite3' --job-id 5ac7eaa3-5b4b-474e-82b9-6e976c4d961a
+```
 The previous Keycloak browser sign-in experiment was removed from the Android
 app; `infra/keycloak/` remains historical local development setup, not the
 selected mobile authentication path. Phone/SMS sign-in is a later access method
