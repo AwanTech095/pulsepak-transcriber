@@ -1,7 +1,7 @@
 """Issue a one-time patient linking code in the operator's terminal only.
 
 Run from repository root:
-  python backend/issue_patient_code.py --patient-id demo-consultation-<job-id>
+  python backend/issue_patient_code.py --patient-id PP-DEMO-003
 Do not copy the code into Git, chat or screenshots. Codes expire after 72 hours.
 """
 

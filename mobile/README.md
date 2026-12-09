@@ -43,8 +43,8 @@ must have a verified email before the Android UI requests a Firebase ID token.
 
 An additional staged-consultation demo can be published from an approved
 transcript and approved clinical draft. On this development machine,
-`recording_3.mp4` was published as Farhan Qureshi with patient ID
-`demo-consultation-5ac7eaa3-5b4b-474e-82b9-6e976c4d961a`.
+`recording_3.mp4` was published as Farhan Qureshi with short patient ID
+`PP-DEMO-003`. The recording's UUID is a processing job ID, not a patient ID.
 Its source is the sibling prototype's local SQLite database; that database is
 ignored and is not included in Git. The publisher reads the approved snapshot,
 checks its evidence and copies only the name, complaint summary and supported
@@ -55,7 +55,7 @@ To link your verified account to this staged record, run from the repository
 root in your own terminal:
 
 ```powershell
-.\backend\.venv\Scripts\python.exe backend\issue_patient_code.py --patient-id demo-consultation-5ac7eaa3-5b4b-474e-82b9-6e976c4d961a
+.\backend\.venv\Scripts\python.exe backend\issue_patient_code.py --patient-id PP-DEMO-003
 ```
 
 Enter the printed patient ID and single-use code in the Android app. The code
@@ -63,7 +63,7 @@ expires after 72 hours. If the source database needs to be published again,
 run this from the repository root:
 
 ```powershell
-.\backend\.venv\Scripts\python.exe backend\publish_demo_patient.py --source-db '..\pulsepak-transcriber\data\main_app\jobs.sqlite3' --job-id 5ac7eaa3-5b4b-474e-82b9-6e976c4d961a
+.\backend\.venv\Scripts\python.exe backend\publish_demo_patient.py --source-db '..\pulsepak-transcriber\data\main_app\jobs.sqlite3' --job-id 5ac7eaa3-5b4b-474e-82b9-6e976c4d961a --patient-id PP-DEMO-003
 ```
 The previous Keycloak browser sign-in experiment was removed from the Android
 app; `infra/keycloak/` remains historical local development setup, not the

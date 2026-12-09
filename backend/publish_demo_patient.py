@@ -11,6 +11,7 @@ Example (from repository root):
 
 import argparse
 import json
+import re
 import sqlite3
 from datetime import datetime
 from pathlib import Path
@@ -22,7 +23,9 @@ from transcriber.store import Store
 DEFAULT_DATA = Path(__file__).resolve().parents[1] / "data" / "main_app"
 
 
-def publish(source_db: Path, data_dir: Path, job_id: str) -> PatientRecord:
+def publish(source_db: Path, data_dir: Path, job_id: str, patient_id: str) -> PatientRecord:
+    if not re.fullmatch(r"PP-DEMO-[0-9]{3,5}", patient_id):
+        raise ValueError("Use a short demo patient ID such as PP-DEMO-003.")
     source_db = source_db.resolve(strict=True)
     with sqlite3.connect(f"file:{source_db.as_posix()}?mode=ro", uri=True) as source:
         job_row = source.execute("SELECT payload FROM jobs WHERE id=?", (job_id,)).fetchone()
@@ -80,9 +83,9 @@ def publish(source_db: Path, data_dir: Path, job_id: str) -> PatientRecord:
     # A historical medication mention is not a prescription. This view only
     # publishes recorded complaint facts; medicines/follow-up remain empty.
     record = PatientRecord(
-        id=f"demo-consultation-{job_id}",
+        id=patient_id,
         name=info[0].value,
-        registration=f"PP-DEMO-{job_id[:8].upper()}",
+        registration=patient_id,
         latestVisit=Visit(
             id=f"demo-visit-{job_id}",
             date=datetime.fromisoformat(job["created_at"]).date().isoformat(),
@@ -102,9 +105,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--source-db", type=Path, required=True)
     parser.add_argument("--job-id", required=True)
+    parser.add_argument("--patient-id", required=True,
+                        help="Short demo ID assigned by the operator, e.g. PP-DEMO-003.")
     parser.add_argument("--data-dir", type=Path, default=DEFAULT_DATA)
     args = parser.parse_args()
-    record = publish(args.source_db, args.data_dir, args.job_id)
+    record = publish(args.source_db, args.data_dir, args.job_id, args.patient_id)
     print(f"Published fictional demo patient: {record.name}")
     print(f"Patient ID: {record.id}")
     print("Issue a one-time linking code separately; no account was linked.")
