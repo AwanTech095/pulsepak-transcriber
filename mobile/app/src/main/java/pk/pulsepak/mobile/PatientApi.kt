@@ -22,9 +22,17 @@ class PatientApi(context: Context) {
 
     fun setDemoBaseUrl(value: String): Boolean {
         if (!BuildConfig.DEBUG) return false
-        val url = value.trim().removeSuffix("/")
-        val privateHost = Regex("^http://(?:127\\.0\\.0\\.1|192\\.168\\.[0-9]{1,3}\\.[0-9]{1,3}|10\\.[0-9]{1,3}\\.[0-9]{1,3}|172\\.(?:1[6-9]|2[0-9]|3[01])\\.[0-9]{1,3}\\.[0-9]{1,3}):[0-9]{2,5}$")
-        if (!privateHost.matches(url)) return false
+        val input = value.trim().removeSuffix("/").removePrefix("http://")
+        val parts = Regex("^([0-9]{1,3}(?:\\.[0-9]{1,3}){3})(?::([0-9]{1,5}))?$").matchEntire(input)
+            ?: return false
+        val octets = parts.groupValues[1].split('.').map { it.toInt() }
+        if (octets.any { it !in 0..255 }) return false
+        val localHost = octets[0] == 10 || octets[0] == 192 && octets[1] == 168 ||
+            octets[0] == 172 && octets[1] in 16..31 || octets == listOf(127, 0, 0, 1)
+        if (!localHost) return false
+        val port = parts.groupValues[2].ifBlank { "8015" }.toInt()
+        if (port !in 1..65535) return false
+        val url = "http://${parts.groupValues[1]}:$port"
         baseUrl = url
         settings.edit().putString("base_url", url).apply()
         return true

@@ -5,6 +5,7 @@ bound to loopback in run_main_app.py and is not exposed by this demo launcher.
 """
 
 import argparse
+import socket
 from pathlib import Path
 
 import uvicorn
@@ -26,12 +27,24 @@ def create_patient_demo_app(data_dir: Path | None = None) -> FastAPI:
     return app
 
 
+def active_ipv4() -> str:
+    """Select the IPv4 address used for the PC's current default route."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as connection:
+        connection.connect(("1.1.1.1", 80))  # UDP connect selects a route; sends no packet.
+        address = connection.getsockname()[0]
+    if address.startswith("127."):
+        raise RuntimeError("Connect the PC to the phone's hotspot or a shared Wi-Fi network first.")
+    return address
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--host", required=True, help="PC Wi-Fi IPv4 address, e.g. 192.168.1.2")
+    parser.add_argument("--host", help="PC Wi-Fi IPv4 address; defaults to the active network address")
     parser.add_argument("--port", type=int, default=8015)
     args = parser.parse_args()
-    uvicorn.run(create_patient_demo_app(), host=args.host, port=args.port)
+    host = args.host or active_ipv4()
+    print(f"On the phone, set Demo connection to http://{host}:{args.port}", flush=True)
+    uvicorn.run(create_patient_demo_app(), host=host, port=args.port)
 
 
 if __name__ == "__main__":

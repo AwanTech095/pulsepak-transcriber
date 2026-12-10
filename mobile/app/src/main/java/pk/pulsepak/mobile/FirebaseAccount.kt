@@ -3,6 +3,7 @@ package pk.pulsepak.mobile
 import android.content.Context
 import android.util.Patterns
 import com.google.firebase.FirebaseApp
+import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.auth.FirebaseAuth
 
 class FirebaseAccount(context: Context) {
@@ -20,7 +21,9 @@ class FirebaseAccount(context: Context) {
         }
         client.signInWithEmailAndPassword(email, password).addOnCompleteListener { task ->
             if (!task.isSuccessful) return@addOnCompleteListener done(false,
-                "Sign-in failed. Check your details and try again.")
+                if (task.exception is FirebaseNetworkException)
+                    "Cannot reach Firebase. Check mobile data or Wi-Fi, then try again."
+                else "Sign-in failed. Check your email and password, then try again.")
             val user = client.currentUser ?: return@addOnCompleteListener done(false,
                 "Could not read the signed-in account.")
             user.reload().addOnCompleteListener { reload ->
@@ -28,7 +31,9 @@ class FirebaseAccount(context: Context) {
                     done(true, "Signed in")
                 } else {
                     client.signOut()
-                    done(false, "Verify your email, then sign in again.")
+                    done(false, if (reload.exception is FirebaseNetworkException)
+                        "Cannot verify your account while offline. Check mobile data and try again."
+                    else "Verify your email, then sign in again.")
                 }
             }
         }

@@ -100,7 +100,7 @@ class MainActivity : ComponentActivity() {
                 var patientBusy by remember { mutableStateOf(false) }
                 var patientDetails by remember { mutableStateOf(false) }
                 var showDemoConnection by remember { mutableStateOf(false) }
-                var demoServerUrl by remember { mutableStateOf(patientApi.baseUrl) }
+                var demoServerUrl by remember { mutableStateOf(patientApi.baseUrl.removePrefix("http://").substringBefore(':')) }
                 var demoServerError by remember { mutableStateOf(false) }
                 fun readPatient() {
                     patientBusy = true
@@ -220,14 +220,14 @@ class MainActivity : ComponentActivity() {
                         title = { Text("Demo connection") },
                         text = {
                             Column {
-                                Text("Enter this PC's Wi-Fi address. Keep the phone and PC on the same network.")
+                                Text("Enter the laptop's Wi-Fi IP. Keep it connected to the phone hotspot.")
                                 Spacer(Modifier.height(10.dp))
                                 TextField(value = demoServerUrl, onValueChange = {
                                     demoServerUrl = it; demoServerError = false
-                                }, label = { Text("Patient server URL") },
-                                    placeholder = { Text("http://192.168.1.2:8015") },
+                                }, label = { Text("Laptop IP address") },
+                                    placeholder = { Text("10.192.190.108") },
                                     isError = demoServerError, singleLine = true)
-                                if (demoServerError) Text("Enter a local http://IP:port address.",
+                                if (demoServerError) Text("Enter the laptop's local IP, such as 10.192.190.108.",
                                     color = Color(0xFFAF3440))
                             }
                         },

@@ -1,5 +1,7 @@
 # PulsePak Android
 
+For the cable-free presentation, follow [DEMO_RUNBOOK.md](DEMO_RUNBOOK.md).
+
 Native Android patient app under development in Kotlin and Jetpack Compose.
 The current milestone includes the approved report-inspired sign-in screen,
 a patient home preview and a visit details screen. They use the project's white
@@ -42,20 +44,22 @@ in your own terminal to get a one-time code for patient ID
 must have a verified email before the Android UI requests a Firebase ID token.
 
 For the cable-free presentation, put the PC and phone on the same Wi-Fi network.
-Find the PC Wi-Fi IPv4 address with `ipconfig`; for the current development
-network it is `192.168.1.2`. Start the patient-only LAN server from the repo
+Find the PC Wi-Fi IPv4 address with `ipconfig` if needed. Start the patient-only LAN server from the repo
 root (the ignored `backend/.env` must contain
 `PULSEPAK_FIREBASE_PROJECT_ID=pulsepak-development`):
 
 ```powershell
-.\backend\.venv\Scripts\python.exe backend\run_patient_lan_demo.py --host 192.168.1.2
+.\backend\.venv\Scripts\python.exe backend\run_patient_lan_demo.py
 ```
 
-This serves only authenticated patient routes on port 8015. The transcriber
+The launcher prints the **Demo connection** URL for the phone based on the
+laptop's current network address. If it picks the wrong adapter, pass
+`--host <PC-Wi-Fi-IPv4>` explicitly. This serves only authenticated patient routes on port 8015. The transcriber
 server remains local to the PC. Build the debug APK for that network with
 `cd mobile` and `./gradlew.bat :app:assembleDebug -PpatientApiHost=192.168.1.2`.
 The app's **Demo connection** control can change the PC's local address later
-without rebuilding; enter `http://<PC-Wi-Fi-IPv4>:8015`. The backend must be
+without rebuilding; enter only the printed PC IPv4 address (for example,
+`10.192.190.108`). The app adds `http://` and port `8015`. The backend must be
 running whenever the app fetches patient data. The phone needs internet for
 Firebase sign-in, and it needs the same local network as the PC for patient
 data. A cold debug launch shows a short branded splash and starts at sign-in;
