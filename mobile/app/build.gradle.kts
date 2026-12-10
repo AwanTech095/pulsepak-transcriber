@@ -8,6 +8,7 @@ if (file("google-services.json").exists()) {
 }
 
 android {
+    val demoPatientHost = providers.gradleProperty("patientApiHost").orElse("127.0.0.1").get()
     namespace = "pk.pulsepak.mobile"
     compileSdk {
         version = release(36) { minorApiLevel = 1 }
@@ -24,7 +25,8 @@ android {
     buildFeatures { compose = true; buildConfig = true }
     buildTypes {
         getByName("debug") {
-            buildConfigField("String", "PATIENT_API_BASE_URL", "\"http://127.0.0.1:8001\"")
+            val demoPatientPort = if (demoPatientHost == "127.0.0.1") 8001 else 8015
+            buildConfigField("String", "PATIENT_API_BASE_URL", "\"http://$demoPatientHost:$demoPatientPort\"")
         }
         getByName("release") {
             buildConfigField("String", "PATIENT_API_BASE_URL", "\"\"")

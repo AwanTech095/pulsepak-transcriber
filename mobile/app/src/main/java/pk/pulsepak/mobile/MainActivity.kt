@@ -28,10 +28,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -59,6 +61,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 
 private val Navy = Color(0xFF202D61)
 private val Blue = Color(0xFF20619F)
@@ -71,13 +74,21 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val account = FirebaseAccount(this)
-        val patientApi = PatientApi()
+        // The debug demo intentionally starts at sign-in on each cold launch.
+        // The patient-account link remains on the server; signing in restores it.
+        if (BuildConfig.DEBUG && savedInstanceState == null) account.signOut()
+        val patientApi = PatientApi(this)
         window.statusBarColor = android.graphics.Color.rgb(37, 52, 105)
         window.navigationBarColor = android.graphics.Color.WHITE
         @Suppress("DEPRECATION")
         window.decorView.systemUiVisibility = android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
         setContent {
             MaterialTheme {
+                var splashVisible by remember { mutableStateOf(true) }
+                LaunchedEffect(Unit) {
+                    delay(2400)
+                    splashVisible = false
+                }
                 var signedInEmail by remember { mutableStateOf(account.currentEmail) }
                 var registerMode by rememberSaveable { mutableStateOf(false) }
                 var authBusy by remember { mutableStateOf(false) }
@@ -88,6 +99,9 @@ class MainActivity : ComponentActivity() {
                 var patientResult by remember { mutableStateOf<PatientResult?>(null) }
                 var patientBusy by remember { mutableStateOf(false) }
                 var patientDetails by remember { mutableStateOf(false) }
+                var showDemoConnection by remember { mutableStateOf(false) }
+                var demoServerUrl by remember { mutableStateOf(patientApi.baseUrl) }
+                var demoServerError by remember { mutableStateOf(false) }
                 fun readPatient() {
                     patientBusy = true
                     account.getIdToken { token ->
@@ -106,7 +120,9 @@ class MainActivity : ComponentActivity() {
                 BackHandler(enabled = home) {
                     if (visitDetails) visitDetails = false else home = false
                 }
-                if (signedInEmail != null) {
+                if (splashVisible) {
+                    PulsePakSplash()
+                } else if (signedInEmail != null) {
                     val record = (patientResult as? PatientResult.Linked)?.record
                     if (record != null) {
                         if (patientDetails && record.latestVisit != null) VisitDetails(record,
@@ -121,6 +137,7 @@ class MainActivity : ComponentActivity() {
                         busy = patientBusy,
                         result = patientResult,
                         onRetry = { readPatient() },
+                        onServerSettings = { showDemoConnection = true },
                         onLink = { id, code ->
                             patientBusy = true
                             account.getIdToken { token ->
@@ -174,6 +191,7 @@ class MainActivity : ComponentActivity() {
                             authMessage = null
                         },
                         onPreview = { demoPrompt = true },
+                        onServerSettings = { showDemoConnection = true },
                         onUnavailable = {
                             Toast.makeText(this, "This option is not available yet",
                                 Toast.LENGTH_SHORT).show()
@@ -196,14 +214,65 @@ class MainActivity : ComponentActivity() {
                         },
                     )
                 }
+                if (showDemoConnection && BuildConfig.DEBUG) {
+                    AlertDialog(
+                        onDismissRequest = { showDemoConnection = false },
+                        title = { Text("Demo connection") },
+                        text = {
+                            Column {
+                                Text("Enter this PC's Wi-Fi address. Keep the phone and PC on the same network.")
+                                Spacer(Modifier.height(10.dp))
+                                TextField(value = demoServerUrl, onValueChange = {
+                                    demoServerUrl = it; demoServerError = false
+                                }, label = { Text("Patient server URL") },
+                                    placeholder = { Text("http://192.168.1.2:8015") },
+                                    isError = demoServerError, singleLine = true)
+                                if (demoServerError) Text("Enter a local http://IP:port address.",
+                                    color = Color(0xFFAF3440))
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                if (patientApi.setDemoBaseUrl(demoServerUrl)) {
+                                    showDemoConnection = false
+                                    if (signedInEmail != null) readPatient()
+                                } else demoServerError = true
+                            }) { Text("Save") }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { showDemoConnection = false }) { Text("Cancel") }
+                        },
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
+private fun PulsePakSplash() {
+    Box(Modifier.fillMaxSize().background(
+        Brush.verticalGradient(listOf(Navy, Color(0xFF194C7C), Blue))),
+        contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Image(painterResource(R.drawable.mark_white), contentDescription = "PulsePak logo",
+                modifier = Modifier.size(110.dp))
+            Spacer(Modifier.height(19.dp))
+            Text("PulsePak", color = Color.White, fontSize = 38.sp,
+                fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(7.dp))
+            Text("Connected care. Every visit.", color = Color(0xFFBDD8F0), fontSize = 16.sp)
+            Spacer(Modifier.height(32.dp))
+            CircularProgressIndicator(color = Sky, strokeWidth = 3.dp,
+                modifier = Modifier.size(27.dp))
+        }
+    }
+}
+
+@Composable
 private fun PatientLinkScreen(email: String, busy: Boolean, result: PatientResult?,
-    onRetry: () -> Unit, onLink: (String, String) -> Unit, onSignOut: () -> Unit) {
+    onRetry: () -> Unit, onServerSettings: () -> Unit,
+    onLink: (String, String) -> Unit, onSignOut: () -> Unit) {
     var patientId by rememberSaveable { mutableStateOf("") }
     var linkCode by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize().background(Color.White).verticalScroll(rememberScrollState())
@@ -217,21 +286,26 @@ private fun PatientLinkScreen(email: String, busy: Boolean, result: PatientResul
             PatientResult.Unlinked -> Text("No patient record is linked to this account yet.", color = TextDark)
             else -> Text("Checking your patient record...", color = Muted)
         }
-        Spacer(Modifier.height(20.dp))
-        Text("Link a patient record", color = Navy, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(8.dp))
-        Text("Enter the patient ID and one-time code supplied by the clinic.", color = Muted)
-        Spacer(Modifier.height(14.dp))
-        FloatingField("Patient ID", patientId, { patientId = it }, "Patient ID", "person", KeyboardType.Text)
-        Spacer(Modifier.height(12.dp))
-        FloatingField("Linking code", linkCode, { linkCode = it }, "One-time code", "lock", KeyboardType.Text)
-        Spacer(Modifier.height(18.dp))
-        Button(onClick = { onLink(patientId.trim(), linkCode.trim()) },
-            enabled = !busy && patientId.isNotBlank() && linkCode.isNotBlank(),
-            modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Blue)) {
-            Text(if (busy) "Please wait..." else "Link record")
+        if (result == PatientResult.Unlinked || result is PatientResult.Failure && result.allowLink) {
+            Spacer(Modifier.height(20.dp))
+            Text("Link a patient record", color = Navy, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
+            Text("Enter the patient ID and one-time code supplied by the clinic.", color = Muted)
+            Spacer(Modifier.height(14.dp))
+            FloatingField("Patient ID", patientId, { patientId = it }, "Patient ID", "person", KeyboardType.Text)
+            Spacer(Modifier.height(12.dp))
+            FloatingField("Linking code", linkCode, { linkCode = it }, "One-time code", "lock", KeyboardType.Text)
+            Spacer(Modifier.height(18.dp))
+            Button(onClick = { onLink(patientId.trim(), linkCode.trim()) },
+                enabled = !busy && patientId.isNotBlank() && linkCode.isNotBlank(),
+                modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Blue)) {
+                Text(if (busy) "Please wait..." else "Link record")
+            }
         }
         TextButton(onClick = onRetry, enabled = !busy) { Text("Refresh record") }
+        if (BuildConfig.DEBUG && result is PatientResult.Failure) {
+            TextButton(onClick = onServerSettings) { Text("Demo connection") }
+        }
         TextButton(onClick = onSignOut) { Text("Sign out") }
     }
 }
@@ -239,7 +313,8 @@ private fun PatientLinkScreen(email: String, busy: Boolean, result: PatientResul
 @Composable
 private fun SignInScreen(registerMode: Boolean, busy: Boolean, message: String?,
     onSubmit: (String, String) -> Unit, onResetPassword: (String) -> Unit,
-    onToggleMode: () -> Unit, onPreview: () -> Unit, onUnavailable: () -> Unit) {
+    onToggleMode: () -> Unit, onPreview: () -> Unit,
+    onServerSettings: () -> Unit, onUnavailable: () -> Unit) {
     var email by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
@@ -280,6 +355,8 @@ private fun SignInScreen(registerMode: Boolean, busy: Boolean, message: String?,
                 TextButton(onClick = onPreview, modifier = Modifier.fillMaxWidth()) {
                     Text("Preview fictional patient demo", color = Blue)
                 }
+                if (BuildConfig.DEBUG) TextButton(onClick = onServerSettings,
+                    modifier = Modifier.fillMaxWidth()) { Text("Demo connection", color = Muted) }
                 Spacer(Modifier.height(22.dp))
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f).height(1.dp).background(Color(0xFFE0E7EE)))

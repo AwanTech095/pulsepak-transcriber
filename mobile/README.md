@@ -41,6 +41,28 @@ in your own terminal to get a one-time code for patient ID
 `demo-patient-001`. Do not send that code in chat or commit it. The account
 must have a verified email before the Android UI requests a Firebase ID token.
 
+For the cable-free presentation, put the PC and phone on the same Wi-Fi network.
+Find the PC Wi-Fi IPv4 address with `ipconfig`; for the current development
+network it is `192.168.1.2`. Start the patient-only LAN server from the repo
+root (the ignored `backend/.env` must contain
+`PULSEPAK_FIREBASE_PROJECT_ID=pulsepak-development`):
+
+```powershell
+.\backend\.venv\Scripts\python.exe backend\run_patient_lan_demo.py --host 192.168.1.2
+```
+
+This serves only authenticated patient routes on port 8015. The transcriber
+server remains local to the PC. Build the debug APK for that network with
+`cd mobile` and `./gradlew.bat :app:assembleDebug -PpatientApiHost=192.168.1.2`.
+The app's **Demo connection** control can change the PC's local address later
+without rebuilding; enter `http://<PC-Wi-Fi-IPv4>:8015`. The backend must be
+running whenever the app fetches patient data. The phone needs internet for
+Firebase sign-in, and it needs the same local network as the PC for patient
+data. A cold debug launch shows a short branded splash and starts at sign-in;
+the previously linked patient is loaded after signing in, with no second code.
+If a network request fails, use **Refresh record** or **Demo connection**;
+it is not treated as an unlinked account.
+
 An additional staged-consultation demo can be published from an approved
 transcript and approved clinical draft. On this development machine,
 `recording_3.mp4` was published as Farhan Qureshi with short patient ID

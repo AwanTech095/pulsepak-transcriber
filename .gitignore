@@ -43,6 +43,7 @@ todo/clinical_extraction_evaluation/
 
 # Machine-specific files
 mobile/app/google-services.json
+mobile/.kotlin/
 .DS_Store
 Thumbs.db
 .idea/
