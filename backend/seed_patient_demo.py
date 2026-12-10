@@ -23,6 +23,8 @@ def main(argv=None):
     parser.add_argument("--data-dir", type=Path, default=DEFAULT_DATA,
                         help="Backend data folder (default: repository data/main_app).")
     parser.add_argument("--hours", type=float, default=72, help="Code lifetime in hours (default 72).")
+    parser.add_argument("--patient-id", default="PP-DEMO-001",
+                        help="Short ID assigned to the fictional patient (default PP-DEMO-001).")
     parser.add_argument("--unlink", action="store_true",
                         help="Remove any existing account link for the demo patient first.")
     args = parser.parse_args(argv)
@@ -30,12 +32,15 @@ def main(argv=None):
         parser.error("--hours must be positive.")
 
     patients = Patients(Store(args.data_dir, recover=False))
-    patients.upsert_patient(DEMO_PATIENT)
-    if args.unlink and patients.unlink_patient(DEMO_PATIENT.id):
+    if not args.patient_id.startswith("PP-DEMO-") or not args.patient_id[8:].isdigit():
+        parser.error("--patient-id must be a short PP-DEMO- number.")
+    record = DEMO_PATIENT.model_copy(update={"id": args.patient_id, "registration": args.patient_id})
+    patients.upsert_patient(record)
+    if args.unlink and patients.unlink_patient(record.id):
         print("Removed the existing account link for the demo patient.")
-    code = patients.issue_code(DEMO_PATIENT.id, timedelta(hours=args.hours))
+    code = patients.issue_code(record.id, timedelta(hours=args.hours))
     print("Fictional demo patient is ready (no real patient data).")
-    print(f"  Patient ID : {DEMO_PATIENT.id}")
+    print(f"  Patient ID : {record.id}")
     print(f"  Link code  : {code}   (single use, expires in {args.hours:g} h; shown only once)")
 
 

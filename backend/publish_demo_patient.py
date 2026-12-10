@@ -23,7 +23,8 @@ from transcriber.store import Store
 DEFAULT_DATA = Path(__file__).resolve().parents[1] / "data" / "main_app"
 
 
-def publish(source_db: Path, data_dir: Path, job_id: str, patient_id: str) -> PatientRecord:
+def publish(source_db: Path, data_dir: Path, job_id: str, patient_id: str,
+            clinician: str | None = None) -> PatientRecord:
     if not re.fullmatch(r"PP-DEMO-[0-9]{3,5}", patient_id):
         raise ValueError("Use a short demo patient ID such as PP-DEMO-003.")
     source_db = source_db.resolve(strict=True)
@@ -89,7 +90,7 @@ def publish(source_db: Path, data_dir: Path, job_id: str, patient_id: str) -> Pa
         latestVisit=Visit(
             id=f"demo-visit-{job_id}",
             date=datetime.fromisoformat(job["created_at"]).date().isoformat(),
-            clinician=None,
+            clinician=clinician,
             summary="Reported: " + ". ".join(summary_parts).rstrip(".") + ".",
             observations=measurements,
         ),
@@ -107,9 +108,10 @@ def main():
     parser.add_argument("--job-id", required=True)
     parser.add_argument("--patient-id", required=True,
                         help="Short demo ID assigned by the operator, e.g. PP-DEMO-003.")
+    parser.add_argument("--clinician", help="Clinician name verified and supplied by the operator.")
     parser.add_argument("--data-dir", type=Path, default=DEFAULT_DATA)
     args = parser.parse_args()
-    record = publish(args.source_db, args.data_dir, args.job_id, args.patient_id)
+    record = publish(args.source_db, args.data_dir, args.job_id, args.patient_id, args.clinician)
     print(f"Published fictional demo patient: {record.name}")
     print(f"Patient ID: {record.id}")
     print("Issue a one-time linking code separately; no account was linked.")

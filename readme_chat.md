@@ -3490,3 +3490,24 @@ GitHub fetch succeeded using normal Windows credential access. Main and origin/m
 were aligned before commit. Intended commit message is Fix clinical extraction
 evidence with validated source line IDs. Perform a normal push to main and verify
 the remote SHA before reporting completion.
+## 10 December 2026 - Mobile demo finishing changes
+
+User requested a branded Android launcher icon, corrected Google button icon,
+patient visit wording, Farhan's clinician name, and a second account-link demo.
+The launcher now uses the PulsePak white mark on navy. The button uses Google's
+official G image; Google sign-in remains an unimplemented option pending Firebase
+provider/OAuth configuration and account-link behavior. The explicitly fictional
+preview says "Sample visit record"; an authenticated patient's home says "Visit
+record". The preview's fictional disclaimer is limited to preview details.
+Farhan's staged approved consultation record was republished locally with the
+user-supplied clinician name Dr Sabeeh Ubaidullah; the existing patient-account
+link was verified intact. Ayesha Bibi is a separate fictional report example,
+seeded locally as PP-DEMO-001 for a second Firebase email signup/link rehearsal.
+Its single-use code was issued for user delivery and is deliberately omitted
+from source control and this log. Backend patient checks: 29 passed. Android
+build passed and APK was installed on the Redmi without clearing app data. The
+launcher icon and corrected Google G were visually verified on device. The first
+APK had a sandbox debug-signature mismatch; it was re-signed with the original
+local debug keystore, verified against the installed certificate, and updated
+successfully. Linked Farhan screen still needs user sign-in verification. No Git
+push.

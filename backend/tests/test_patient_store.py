@@ -150,9 +150,9 @@ def test_seed_script_prints_one_working_code_and_can_reset(tmp_path, capsys):
     seed_patient_demo.main(["--data-dir", str(tmp_path), "--hours", "1"])
     output = capsys.readouterr().out
     code = re.search(r"Link code\s*:\s*(\S+)", output).group(1)
-    assert CODE.match(code) and "demo-patient-001" in output
+    assert CODE.match(code) and "PP-DEMO-001" in output
     store = Patients(Store(tmp_path, recover=False))
-    assert store.claim("account-a", DEMO_PATIENT.id, code) == LinkOutcome.LINKED
+    assert store.claim("account-a", "PP-DEMO-001", code) == LinkOutcome.LINKED
 
     seed_patient_demo.main(["--data-dir", str(tmp_path), "--unlink"])
     output = capsys.readouterr().out
@@ -160,4 +160,4 @@ def test_seed_script_prints_one_working_code_and_can_reset(tmp_path, capsys):
     assert store.record_for_account("account-a") is None
     new_code = re.search(r"Link code\s*:\s*(\S+)", output).group(1)
     assert new_code != code
-    assert store.claim("account-b", DEMO_PATIENT.id, new_code) == LinkOutcome.LINKED
+    assert store.claim("account-b", "PP-DEMO-001", new_code) == LinkOutcome.LINKED

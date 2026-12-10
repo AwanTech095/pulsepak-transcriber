@@ -39,7 +39,8 @@ private val HomeBorder = Color(0xFFDCE5EF)
 private val HomeBackground = Color(0xFFF5F8FC)
 
 @Composable
-fun PatientHome(patient: PatientRecord, onBack: () -> Unit, onVisit: () -> Unit) {
+fun PatientHome(patient: PatientRecord, onBack: () -> Unit, onVisit: () -> Unit,
+                preview: Boolean = false) {
     Column(Modifier.fillMaxSize().background(HomeBackground)) {
         HomeHeader(patient, onBack)
         Column(
@@ -67,7 +68,7 @@ fun PatientHome(patient: PatientRecord, onBack: () -> Unit, onVisit: () -> Unit)
                     Modifier.fillMaxWidth().background(Color(0xFFEAF4FD),
                         RoundedCornerShape(12.dp)).clickable(onClick = onVisit).padding(14.dp)
                 ) {
-                    Text(if (patient.demo) "Sample visit record" else "View visit record", color = HomeBlue, fontSize = 15.sp,
+                    Text(if (preview) "Sample visit record" else "Visit record", color = HomeBlue, fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold)
                 }
             }

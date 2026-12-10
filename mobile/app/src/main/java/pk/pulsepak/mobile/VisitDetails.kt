@@ -38,7 +38,7 @@ private val Background = Color(0xFFF5F8FC)
 private val Border = Color(0xFFDCE5EF)
 
 @Composable
-fun VisitDetails(patient: PatientRecord, onBack: () -> Unit) {
+fun VisitDetails(patient: PatientRecord, onBack: () -> Unit, preview: Boolean = false) {
     val visit = patient.latestVisit ?: return
     Column(Modifier.fillMaxSize().background(Background)) {
         VisitHeader(patient, onBack)
@@ -47,7 +47,7 @@ fun VisitDetails(patient: PatientRecord, onBack: () -> Unit) {
                 .padding(horizontal = 22.dp),
         ) {
             Spacer(Modifier.height(16.dp))
-            if (patient.demo) Box(
+            if (preview) Box(
                 Modifier.fillMaxWidth().background(Color(0xFFE5F2FC),
                     RoundedCornerShape(12.dp)).padding(14.dp),
             ) {

@@ -157,11 +157,11 @@ class MainActivity : ComponentActivity() {
                 } else if (home) {
                     if (visitDetails) {
                         VisitDetails(patient = DemoPatientData.patient,
-                            onBack = { visitDetails = false })
+                            onBack = { visitDetails = false }, preview = true)
                     } else {
                         PatientHome(patient = DemoPatientData.patient,
                             onBack = { home = false },
-                            onVisit = { visitDetails = true })
+                            onVisit = { visitDetails = true }, preview = true)
                     }
                 } else {
                     SignInScreen(
@@ -526,20 +526,6 @@ private fun FieldIcon(kind: String) {
 
 @Composable
 private fun GoogleMark() {
-    Canvas(Modifier.size(21.dp)) {
-        val line = 4.dp.toPx()
-        val box = Size(size.width - line, size.height - line)
-        val top = Offset(line / 2, line / 2)
-        drawArc(Color(0xFF4285F4), -38f, 95f, false, top, box,
-            style = Stroke(line, cap = StrokeCap.Round))
-        drawArc(Color(0xFF34A853), 57f, 86f, false, top, box,
-            style = Stroke(line, cap = StrokeCap.Round))
-        drawArc(Color(0xFFFBBC05), 143f, 76f, false, top, box,
-            style = Stroke(line, cap = StrokeCap.Round))
-        drawArc(Color(0xFFEA4335), 219f, 105f, false, top, box,
-            style = Stroke(line, cap = StrokeCap.Round))
-        drawLine(Color(0xFF4285F4), Offset(size.width * .53f, size.height * .51f),
-            Offset(size.width * .94f, size.height * .51f), strokeWidth = line,
-            cap = StrokeCap.Round)
-    }
+    Image(painter = painterResource(R.drawable.google_g), contentDescription = null,
+        modifier = Modifier.size(21.dp))
 }
